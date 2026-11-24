@@ -715,7 +715,7 @@ class TestFetchProgressRemoteCallbacks:
         assert remote_ref.target == commit_id
         assert list(target_repo.remotes.names()) == []
 
-    def test_import_fetch_result_uses_annotated_tag_as_remote_branch(
+    def test_import_fetch_result_imports_annotated_tag_without_remote_branch(
         self,
         tmp_path: Path,
     ) -> None:
@@ -768,7 +768,8 @@ class TestFetchProgressRemoteCallbacks:
         )
 
         target_repo = pygit2.Repository(str(target_path))
-        assert target_repo.references['refs/remotes/origin/main'].target == commit_id
+        # 按 tag 拉取只导入 tag，不改写普通同步使用的远程跟踪分支
+        assert 'refs/remotes/origin/main' not in target_repo.references
         assert target_repo.revparse_single('refs/tags/v1.0.0').peel(pygit2.Commit).id == commit_id
         assert 'refs/heads/main' not in target_repo.references
 
@@ -1147,12 +1148,28 @@ class TestFetchProgressRemoteCallbacks:
             '_sync_with_remote',
             lambda force: (calls.append(('sync', force)) or (GitSyncStatus.UP_TO_DATE, 'ok')),
         )
+        tag_commit = object()
+        fake_repo = SimpleNamespace(
+            references={},
+            revparse_single=lambda ref: SimpleNamespace(
+                peel=lambda _type: calls.append(('peel', ref)) or tag_commit,
+            ),
+            create_branch=lambda name, commit: calls.append(('branch', name, commit)),
+        )
+        monkeypatch.setattr(git_service, '_open_repo', lambda refresh=False: fake_repo)
 
         status, message = git_service._clone_repository(initial_tag='v1.0.0')
 
         assert status is GitSyncStatus.SUCCESS
         assert message == '更新完成'
-        assert calls == ['init', 'v1.0.0', 'checkout', ('sync', True)]
+        # 本地目标分支直接从 tag 建立，不经过远程跟踪分支，也不再和远程分支同步
+        assert calls == [
+            'init',
+            'v1.0.0',
+            ('peel', 'refs/tags/v1.0.0'),
+            ('branch', 'main', tag_commit),
+            'checkout',
+        ]
 
     def test_first_clone_keeps_builtin_code_when_tag_is_unavailable(
         self,

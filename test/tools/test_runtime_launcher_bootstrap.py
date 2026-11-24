@@ -27,6 +27,7 @@ from one_dragon.launcher.runtime_launcher_bootstrap.launcher import (
     LauncherOptions,
     RuntimeLauncherSupervisor,
     RuntimePaths,
+    _parse_args,
 )
 from one_dragon.launcher.runtime_launcher_bootstrap.profile import (
     RuntimeLauncherProfile,
@@ -103,9 +104,43 @@ def test_project_profile_owns_runtime_entries_and_required_files() -> None:
     assert profile.recovery_entry_module == 'zzz_od.win_exe.recovery_app'
     assert 'zzz_od/gui/app.py' in profile.required_external_files
     assert 'zzz_od/win_exe/recovery_app.py' in profile.required_builtin_files
-    assert profile.frozen_import_modules == (
-        'one_dragon.envs.recovery_repair_service',
+    assert 'zzz_od/win_exe/source_sync.py' in profile.required_external_files
+    assert profile.frozen_module_trees == (
+        'one_dragon.launcher',
+        'one_dragon.version',
+        'zzz_od.win_exe.runtime_launcher_bootstrap',
+        'zzz_od.win_exe.runtime_launcher_profile',
     )
+
+
+def test_project_profile_import_does_not_load_business_modules() -> None:
+    """profile 进入冻结白名单，顶层只能依赖标准库和启动内核。"""
+    import subprocess
+
+    code = (
+        'import sys\n'
+        'import zzz_od.win_exe.runtime_launcher_bootstrap\n'
+        'loaded = sorted(n for n in sys.modules '
+        "if n.split('.')[0] in ('one_dragon', 'one_dragon_qt', 'zzz_od', 'onnxocr'))\n"
+        'print(chr(10).join(loaded))\n'
+    )
+    result = subprocess.run(
+        [sys.executable, '-c', code],
+        cwd=SRC_DIR,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    profile = ZRuntimeLauncherProfile()
+    loaded = result.stdout.split()
+    outside = [
+        name for name in loaded
+        if not any(
+            name == tree or name.startswith(f'{tree}.') or tree.startswith(f'{name}.')
+            for tree in profile.frozen_module_trees
+        )
+    ]
+    assert outside == []
 
 
 def test_activate_source_updates_all_entry_parent_packages(
@@ -139,7 +174,7 @@ def test_activate_source_updates_all_entry_parent_packages(
     for package_name, package in packages.items():
         expected_root = paths.external_src / Path(*package_name.split('.'))
         assert package.__path__[0] == str(frozen_root / Path(*package_name.split('.')))
-        assert package.__path__[-1] == str(expected_root)
+        assert Path(package.__path__[-1]).resolve() == expected_root.resolve()
     runtime_module = importlib.import_module(profile.runtime_entry_module)
     assert runtime_module.SOURCE == 'external'
     sys.modules.pop(profile.runtime_entry_module, None)
@@ -249,10 +284,8 @@ def test_exit_after_ready_reports_runtime_failure_without_recovery(
         LauncherOptions(
             show_version=False,
             onedragon=True,
-            close_game=False,
-            shutdown=None,
-            instance='1',
             recovery=False,
+            launch_args=('--instance', '1'),
         )
     )
 
@@ -265,8 +298,196 @@ def test_runtime_launcher_spec_uses_project_bootstrap_without_json() -> None:
     spec = (DEPLOY_DIR / 'OneDragon-RuntimeLauncher.spec').read_text(
         encoding='utf-8'
     )
+    build_config = (DEPLOY_DIR / 'runtime_launcher_build.py').read_text(
+        encoding='utf-8'
+    )
 
-    assert "'zzz_od' / 'win_exe' / 'runtime_launcher_bootstrap.py'" in spec
-    assert '*project_profile.frozen_import_modules' in spec
+    assert "'zzz_od' / 'win_exe' / 'runtime_launcher_bootstrap.py'" in build_config
+    assert 'load_runtime_launcher_build' in spec
+    assert 'project_profile.frozen_module_trees' in spec
+    assert 'excludes=excludes' in spec
+    assert 'analysis.pure' in spec
     assert 'runtime_launcher_profile.json' not in spec
     assert "'one_dragon' / 'runtime_launcher_bootstrap'" not in spec
+
+
+def test_parse_args_matches_exe_launcher_options() -> None:
+    """集成启动器与 exe 启动器共用一条龙参数，包括休眠、睡眠和电源参数互斥。"""
+    options = _parse_args(['-o', '-c', '-i', '1,2', '--hibernate'])
+    assert options is not None
+    assert options.onedragon
+    assert options.launch_args == ('--instance', '1,2', '--close-game', '--hibernate')
+
+    options = _parse_args(['-o', '--sleep'])
+    assert options is not None
+    assert options.launch_args == ('--sleep',)
+
+    options = _parse_args(['-o', '-s'])
+    assert options is not None
+    assert options.launch_args == ('--shutdown', '60')
+
+    with pytest.raises(SystemExit):
+        _parse_args(['-o', '-s', '30', '--sleep'])
+
+
+def test_parse_args_rejects_onedragon_only_arguments_without_onedragon(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert _parse_args(['--sleep']) is None
+    assert '--onedragon' in capsys.readouterr().out
+
+
+def test_parse_args_keeps_recovery_hidden(capsys: pytest.CaptureFixture[str]) -> None:
+    options = _parse_args(['--runtime-recovery'])
+    assert options is not None
+    assert options.recovery
+    with pytest.raises(SystemExit):
+        _parse_args(['--help'])
+    assert '--runtime-recovery' not in capsys.readouterr().out
+
+
+def test_interrupted_update_is_restored_once_after_activation_before_sync(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """一条龙模式同样在激活源码后、同步和导入业务入口前处理中断的替换事务。"""
+    paths = _make_paths(tmp_path)
+    supervisor = RuntimeLauncherSupervisor(paths, 'v1.2.3', StubRuntimeLauncherProfile())
+    calls: list[str] = []
+
+    class EntryStub:
+        @staticmethod
+        def run_onedragon(_args: list[str], on_ready) -> int:
+            on_ready()
+            return 0
+
+    monkeypatch.setattr(supervisor, '_validate_external_source', lambda: None)
+    monkeypatch.setattr(supervisor, '_activate_source', lambda *_args: calls.append('activate'))
+    monkeypatch.setattr(
+        supervisor, '_restore_interrupted_update', lambda: calls.append('restore'),
+    )
+    monkeypatch.setattr(
+        supervisor.profile, 'sync_source', lambda _version: calls.append('sync') or False,
+    )
+    monkeypatch.setattr(
+        'one_dragon.launcher.runtime_launcher_bootstrap.launcher.importlib.import_module',
+        lambda _name: calls.append('entry') or EntryStub,
+    )
+
+    result = supervisor.run_normal(
+        LauncherOptions(show_version=False, onedragon=True, recovery=False)
+    )
+
+    assert result == 0
+    assert calls == ['activate', 'restore', 'sync', 'entry']
+
+
+def _run_with_sync_error(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    error: Exception,
+    entry_valid: bool = True,
+) -> tuple[int, list[str], RuntimeLauncherSupervisor]:
+    import os
+
+    from one_dragon.launcher.runtime_launcher_bootstrap import runtime_layout
+
+    paths = _make_paths(tmp_path)
+    supervisor = RuntimeLauncherSupervisor(paths, 'v1.2.3', StubRuntimeLauncherProfile())
+    calls: list[str] = []
+
+    class EntryStub:
+        @staticmethod
+        def run_onedragon(_args: list[str], on_ready) -> int:
+            calls.append(os.environ.get(runtime_layout.SOURCE_SYNC_FAILURE_ENV, ''))
+            on_ready()
+            return 0
+
+    def validate() -> None:
+        if not entry_valid and 'sync' in calls:
+            raise FileNotFoundError('外部源码入口不完整')
+
+    def sync(_version: str) -> bool:
+        calls.append('sync')
+        raise error
+
+    monkeypatch.setenv(runtime_layout.SOURCE_SYNC_FAILURE_ENV, 'stale')
+    monkeypatch.setattr(supervisor, '_validate_external_source', validate)
+    monkeypatch.setattr(supervisor, '_activate_source', lambda *_args: None)
+    monkeypatch.setattr(supervisor, '_restore_interrupted_update', lambda: None)
+    monkeypatch.setattr(supervisor.profile, 'sync_source', sync)
+    monkeypatch.setattr(
+        supervisor, '_start_recovery_process', lambda _info: calls.append('recovery') or 1,
+    )
+    monkeypatch.setattr(
+        'one_dragon.launcher.runtime_launcher_bootstrap.launcher.importlib.import_module',
+        lambda _name: EntryStub,
+    )
+    result = supervisor.run_normal(
+        LauncherOptions(show_version=False, onedragon=True, recovery=False)
+    )
+    return result, calls, supervisor
+
+
+def test_sync_failure_with_intact_source_continues_and_reports(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from one_dragon.launcher.runtime_launcher_bootstrap.profile import SourceSyncError
+
+    result, calls, _supervisor = _run_with_sync_error(
+        monkeypatch,
+        tmp_path,
+        SourceSyncError('暂时无法获取更新\n详细', stage='检查代码更新', target='main', source_intact=True),
+    )
+
+    assert result == 0
+    assert calls[0] == 'sync'
+    assert json.loads(calls[1]) == {
+        'stage': '检查代码更新',
+        'reason': '暂时无法获取更新',
+        'target': 'main',
+    }
+
+
+def test_sync_failure_that_may_change_source_enters_recovery(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from one_dragon.launcher.runtime_launcher_bootstrap.profile import SourceSyncError
+
+    result, calls, _supervisor = _run_with_sync_error(
+        monkeypatch, tmp_path, SourceSyncError('本地更新失败', target='main'),
+    )
+
+    assert result == 1
+    assert calls == ['sync', 'recovery']
+
+
+def test_unknown_sync_exception_enters_recovery(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    result, calls, _supervisor = _run_with_sync_error(
+        monkeypatch, tmp_path, ImportError('broken source'),
+    )
+
+    assert result == 1
+    assert calls == ['sync', 'recovery']
+
+
+def test_sync_failure_with_broken_entry_enters_recovery(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from one_dragon.launcher.runtime_launcher_bootstrap.profile import SourceSyncError
+
+    result, calls, _supervisor = _run_with_sync_error(
+        monkeypatch,
+        tmp_path,
+        SourceSyncError('暂时无法获取更新', source_intact=True),
+        entry_valid=False,
+    )
+
+    assert result == 1
+    assert calls == ['sync', 'recovery']

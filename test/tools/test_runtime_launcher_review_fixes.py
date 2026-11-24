@@ -8,7 +8,6 @@ from types import SimpleNamespace
 import pytest
 
 from one_dragon.base.web.common_downloader import CommonDownloaderParam
-from one_dragon.envs.git_service import GitSyncStatus
 from one_dragon.envs.recovery_repair_service import (
     RecoveryRepairEvent,
     RecoveryRepairService,
@@ -45,18 +44,18 @@ def test_cancel_after_git_checkout_starts_still_applies_staged_launcher(
     service: RecoveryRepairService
     staging_dir = tmp_path / 'staging'
 
+    checkouts: list[tuple[str, bool]] = []
+
     class GitServiceStub:
         @staticmethod
-        def fetch_tag_code(
-            _tag: str,
-            progress_callback=None,
-            force: bool = False,
-            before_checkout=None,
-        ) -> tuple[GitSyncStatus, str]:
-            assert before_checkout is not None
-            assert before_checkout() is False
+        def fetch_tag(_tag: str, progress_callback=None) -> str:
+            return 'commit'
+
+        @staticmethod
+        def checkout_commit(commit_id: str, force: bool) -> None:
+            # 进入不可取消阶段后再请求取消，不能中断后续启动器替换
             service.cancel()
-            return GitSyncStatus.SUCCESS, 'ok'
+            checkouts.append((commit_id, force))
 
     class UpdateServiceStub:
         @staticmethod
@@ -107,6 +106,7 @@ def test_cancel_after_git_checkout_starts_still_applies_staged_launcher(
     service._download = lambda _param: None
     service._run()
 
+    assert checkouts == [('commit', False)]
     assert applied == [staging_dir]
     assert any(event.stage is RecoveryRepairStage.SUCCEEDED for event in events)
     assert not any(event.stage is RecoveryRepairStage.CANCELLED for event in events)
@@ -144,10 +144,9 @@ def test_cleanup_failure_keeps_new_launcher(
 
     def fail_cleanup(_launcher_type: str, success: bool) -> None:
         assert success is True
-        service._launcher_transaction.mark_cleanup('runtime')
         raise OSError('cleanup failed')
 
-    service.finish_launcher_update = fail_cleanup
+    service._launcher_transaction._finish = fail_cleanup
 
     with pytest.raises(OSError, match='cleanup failed'):
         service.apply_staged_launcher_update('runtime', staging_dir)
@@ -173,5 +172,5 @@ def test_validate_staged_runtime_launcher_is_public(tmp_path: Path) -> None:
     service.validate_staged_launcher('runtime', staging_dir)
     manifest.unlink()
 
-    with pytest.raises(RuntimeError, match='缺少内置清单'):
+    with pytest.raises(RuntimeError, match='缺少内置源码清单'):
         service.validate_staged_launcher('runtime', staging_dir)

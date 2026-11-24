@@ -1183,7 +1183,7 @@ def test_git_daemon_fetches_only_explicit_annotated_tag_at_depth_one(
     tag_object = repo.revparse_single('refs/tags/v1.0.0')
     tag_commit = tag_object.peel(pygit2.Commit)
     assert tag_commit.id == tip_oid
-    assert repo.references['refs/remotes/origin/main'].target == tip_oid
+    assert 'refs/remotes/origin/main' not in repo.references
     assert 'refs/tags/peer-tag' not in repo.references
     assert set(
         _parse_shallow_snapshot(
