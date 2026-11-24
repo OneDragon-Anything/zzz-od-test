@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import threading
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -38,7 +38,7 @@ def test_init_returns_true_after_full_success() -> None:
 
 
 def test_ready_is_set_right_after_init_for_application() -> None:
-    """ready 标记保持原位置：init_for_application 之后的步骤失败不撤销 ready。"""
+    """ready 在 init_for_application 和运行记录刷新之后设置，其后的步骤失败不撤销 ready。"""
     ctx = _make_ctx()
     ctx.push_service.init_push_channels.side_effect = RuntimeError('push')
 
@@ -81,3 +81,30 @@ def test_busy_lock_waits_with_raise_on_error() -> None:
     worker.join(5)
 
     assert results == [True]
+
+
+def test_run_record_refresh_failure_keeps_context_not_ready() -> None:
+    """运行记录初始化失败时不能对外暴露为已就绪。"""
+    ctx = MagicMock()
+    ctx._init_lock.acquire.return_value = True
+    ctx._application_registered = True
+    ctx.custom_config.ui_language = 'zh_CN'
+    ctx.env_config.is_debug = False
+    ctx.current_instance_idx = 0
+    ctx.run_context.check_and_update_all_run_record.side_effect = RuntimeError(
+        'record broken'
+    )
+
+    with (
+        patch(
+            'one_dragon.base.operation.one_dragon_context.i18_utils.update_default_lang'
+        ),
+        patch(
+            'one_dragon.base.operation.one_dragon_context.log_utils.set_log_level'
+        ),
+    ):
+        OneDragonContext.init(ctx)
+
+    assert ctx.ready_for_application is False
+    ctx.push_service.init_push_channels.assert_not_called()
+    ctx._init_lock.release.assert_called_once_with()
