@@ -2,8 +2,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
 from one_dragon.envs.launcher_update_transaction import LauncherUpdateTransaction
+
 from one_dragon.envs.update_service import UpdateService
 
 
@@ -113,11 +113,11 @@ def test_apply_rolls_back_when_moving_new_runtime_fails(
     assert not (work_dir / '.runtime.update.pending').exists()
 
 
-def test_old_runtime_launcher_package_without_builtin_source_is_rejected(tmp_path: Path) -> None:
+def test_old_runtime_launcher_package_without_builtin_source_is_allowed(tmp_path: Path) -> None:
+    """带内置源码之前的旧版启动器包允许回退安装。"""
     service = _create_service()
     staging_dir = tmp_path / 'staging'
     (staging_dir / '.runtime').mkdir(parents=True)
     (staging_dir / 'OneDragon-RuntimeLauncher.exe').write_bytes(b'exe')
 
-    with pytest.raises(RuntimeError, match='版本过旧、缺少内置源码，不支持安装'):
-        service.validate_staged_launcher('runtime', staging_dir)
+    service.validate_staged_launcher('runtime', staging_dir)

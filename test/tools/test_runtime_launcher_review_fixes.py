@@ -6,15 +6,15 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
-from one_dragon.base.web.common_downloader import CommonDownloaderParam
 from one_dragon.envs.recovery_repair_service import (
     RecoveryRepairEvent,
     RecoveryRepairService,
     RecoveryRepairStage,
 )
-from one_dragon.envs.update_service import UpdateService
 from one_dragon_qt.view.recovery_repair_interface import RecoveryRepairInterface
+
+from one_dragon.base.web.common_downloader import CommonDownloaderParam
+from one_dragon.envs.update_service import UpdateService
 from one_dragon_qt.view.resource_management_interface import (
     ResourceManagementInterface,
 )
@@ -47,6 +47,10 @@ def test_cancel_after_git_checkout_starts_still_applies_staged_launcher(
     checkouts: list[tuple[str, bool]] = []
 
     class GitServiceStub:
+        @staticmethod
+        def get_version_tags_list() -> list[str]:
+            return ['v1.2.3']
+
         @staticmethod
         def fetch_tag(_tag: str, progress_callback=None) -> str:
             return 'commit'
@@ -87,6 +91,10 @@ def test_cancel_after_git_checkout_starts_still_applies_staged_launcher(
             pass
 
         @staticmethod
+        def ensure_launcher_replaceable(_launcher_type: str, _staging_dir: Path) -> None:
+            pass
+
+        @staticmethod
         def apply_staged_launcher_update(
             _launcher_type: str,
             selected_staging_dir: Path,
@@ -101,7 +109,7 @@ def test_cancel_after_git_checkout_starts_still_applies_staged_launcher(
         event_callback=events.append,
     )
     service._worker = threading.current_thread()
-    service._target = 'v1.2.3'
+    service._target = 'stable'
     service._get_workspace_snapshot = lambda: ()
     service._download = lambda _param: None
     service._run()

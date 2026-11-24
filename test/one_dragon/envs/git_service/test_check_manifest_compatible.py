@@ -4,7 +4,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 from pygit2 import Oid
@@ -22,6 +22,7 @@ def check_manifest(
 ) -> ManifestCheck:
     """提供不连接远程仓库、使用真实兼容性检查模块的冻结环境检查。"""
     service = GitService.__new__(GitService)
+    service.check_runtime_manifest = True
     monkeypatch.setattr(sys, 'frozen', True, raising=False)
     monkeypatch.setattr(sys, '_MEIPASS', str(tmp_path), raising=False)
     monkeypatch.setattr(
@@ -52,6 +53,7 @@ def test_target_commit_manifests_are_passed_to_runtime_checker(
 ) -> None:
     """Git 服务只负责按目标提交配置读清单、调用检查并转换结果。"""
     service = GitService.__new__(GitService)
+    service.check_runtime_manifest = True
     local = b'import sys\n'
     remote = b'import sys\nimport json\n'
     read_file = Mock(side_effect=[f'manifest_path: {manifest_path}\n'.encode(), remote])
@@ -76,6 +78,7 @@ def test_unavailable_runtime_manifest_skips_target_lookup(
 ) -> None:
     """运行时检查模块未提供打包清单时，不读取目标版本。"""
     service = GitService.__new__(GitService)
+    service.check_runtime_manifest = True
     lookup = Mock(side_effect=AssertionError('缺少本地基准时不应读取目标清单'))
     checker = Mock(side_effect=AssertionError('缺少本地基准时不应检查'))
     monkeypatch.setattr('one_dragon.envs.git_service.load_runtime_manifest', Mock(return_value=None))
@@ -97,6 +100,7 @@ def test_missing_target_config_or_manifest_keeps_skipping_check(
 ) -> None:
     """目标配置、清单路径或清单文件缺失时保持原有跳过行为。"""
     service = GitService.__new__(GitService)
+    service.check_runtime_manifest = True
     read_file = Mock(side_effect=[project_config, None])
     checker = Mock(side_effect=AssertionError('缺少目标清单时不应检查'))
     monkeypatch.setattr('one_dragon.envs.git_service.load_runtime_manifest', Mock(return_value=b'import sys\n'))
@@ -126,6 +130,7 @@ def test_code_changes_require_compatible_imports_before_checkout_or_reset(
 ) -> None:
     """更新、首次同步和回滚均在切换代码前按真实清单检查结果放行或拦截。"""
     service = GitService.__new__(GitService)
+    service.check_runtime_manifest = True
     service.repo_dir = str(tmp_path / 'repository')
     service.env_config = SimpleNamespace(git_remote='origin', git_branch='main', force_update=False)
     repo = SimpleNamespace(
@@ -183,10 +188,13 @@ def test_initial_builtin_tag_keeps_skipping_manifest_check(
 ) -> None:
     """首次按内置 tag 同步仍不额外检查与其配套的清单。"""
     service = GitService.__new__(GitService)
+    service.check_runtime_manifest = True
     service.repo_dir = str(tmp_path / 'repository')
     fetch = Mock(return_value=(GitSyncStatus.SUCCESS, ''))
     check = Mock(side_effect=AssertionError('内置 tag 不应检查清单'))
+    service.env_config = SimpleNamespace(git_branch='main')
     monkeypatch.setattr('one_dragon.envs.git_service.init_repository', Mock())
+    monkeypatch.setattr(service, '_open_repo', MagicMock())
     monkeypatch.setattr(service, '_fetch_remote', fetch)
     monkeypatch.setattr(service, '_check_remote_manifest_compatible', check)
     monkeypatch.setattr(service, '_checkout_branch', Mock(return_value=(GitSyncStatus.SUCCESS, False, '')))
@@ -204,6 +212,7 @@ def test_non_frozen_environment_skips_manifest_lookup(
 ) -> None:
     """源码运行仍不受集成运行时清单限制。"""
     service = GitService.__new__(GitService)
+    service.check_runtime_manifest = True
     lookup = Mock(side_effect=AssertionError('源码模式不应读取清单'))
     monkeypatch.setattr(sys, 'frozen', False, raising=False)
     monkeypatch.setattr(service, '_get_manifest_path_from_commit', lookup)

@@ -21,8 +21,6 @@ for path in (DEPLOY_DIR, SRC_DIR, CI_TOOLS_DIR):
         sys.path.insert(0, str(path))
 
 from generate_builtin_source import generate_builtin_source
-from prepare_release_assets import _validate_runtime_launcher_dir
-
 from one_dragon.launcher.runtime_launcher_bootstrap.launcher import (
     LauncherOptions,
     RuntimeLauncherSupervisor,
@@ -32,6 +30,7 @@ from one_dragon.launcher.runtime_launcher_bootstrap.launcher import (
 from one_dragon.launcher.runtime_launcher_bootstrap.profile import (
     RuntimeLauncherProfile,
 )
+from prepare_release_assets import _validate_runtime_launcher_dir
 from zzz_od.win_exe.runtime_launcher_profile import ZRuntimeLauncherProfile
 
 
@@ -106,7 +105,8 @@ def test_project_profile_owns_runtime_entries_and_required_files() -> None:
     assert 'zzz_od/win_exe/recovery_app.py' in profile.required_builtin_files
     assert 'zzz_od/win_exe/source_sync.py' in profile.required_external_files
     assert profile.frozen_module_trees == (
-        'one_dragon.launcher',
+        'one_dragon.launcher.runtime_launcher_bootstrap',
+        'one_dragon.launcher.launch_options',
         'one_dragon.version',
         'zzz_od.win_exe.runtime_launcher_bootstrap',
         'zzz_od.win_exe.runtime_launcher_profile',
@@ -289,9 +289,9 @@ def test_exit_after_ready_reports_runtime_failure_without_recovery(
         )
     )
 
-    assert result == 1
+    assert result == 3
     assert recoveries == []
-    assert shown and shown[0][0] == '运行失败'
+    assert shown == []
 
 
 def test_runtime_launcher_spec_uses_project_bootstrap_without_json() -> None:

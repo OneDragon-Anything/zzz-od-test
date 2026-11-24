@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 from PySide6.QtGui import QCloseEvent  # noqa: E402
@@ -79,6 +80,7 @@ def test_public_window_waits_for_repair_before_close(
     assert actions[-1] == 'hidden'
     window._close_retry_timer.stop()
     window.recovery_adapter.restart_requested.emit()
+    app.processEvents()
     restart.assert_called_once_with()
     window.deleteLater()
     app.processEvents()
