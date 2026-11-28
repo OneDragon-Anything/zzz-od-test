@@ -16,6 +16,7 @@ from zzz_od.backend.backend_context import (
     AnalyzeScreenError,
     BackendNotReadyError,
     RunStopResult,
+    ScreenInfoError,
     ZzzBackendContext,
 )
 
@@ -556,3 +557,44 @@ def test_analyze_save_image_then_ocr_fail_reports_path(monkeypatch) -> None:
     with pytest.raises(AnalyzeScreenError, match='ocr boom') as exc_info:
         backend.analyze(save_image=True)
     assert '/tmp/fake.png' in str(exc_info.value)
+
+
+def test_upsert_screen_area_accepts_known_goto_list() -> None:
+    """upsert_screen_area:goto_list 的目标都是既有画面 → 写入成功,area 的 goto_list 原样落档。"""
+    from one_dragon.base.screen.screen_info import ScreenInfo
+    from zzz_od.backend.schemas import AreaMutationResult
+
+    screen = ScreenInfo({'screen_id': 'menu', 'screen_name': '菜单'})
+    ctx = MagicMock()
+    ctx.ready_for_application = True
+    ctx.screen_loader.screen_info_list = [screen, ScreenInfo({'screen_id': 'mail', 'screen_name': '邮件'})]
+    ctx.screen_loader.get_screen.return_value = screen
+    backend = ZzzBackendContext(ctx)
+
+    result = backend.upsert_screen_area('菜单', '按钮-邮件', [1, 1, 2, 2], goto_list=['邮件'])
+
+    assert result == AreaMutationResult(
+        screen_name='菜单', area_name='按钮-邮件', action='inserted', area_count=1)
+    assert screen.area_list[0].goto_list == ['邮件']
+    ctx.screen_loader.save_screen.assert_called_once_with(screen)
+
+
+def test_upsert_screen_area_rejects_unknown_goto_list_target() -> None:
+    """upsert_screen_area:goto_list 含不存在的画面名 → raise ScreenInfoError(文案列既有画面名并指路 list_screen_names),不写盘。"""
+    from one_dragon.base.screen.screen_info import ScreenInfo
+
+    ctx = MagicMock()
+    ctx.ready_for_application = True
+    ctx.screen_loader.screen_info_list = [
+        ScreenInfo({'screen_id': 'menu', 'screen_name': '菜单'}),
+        ScreenInfo({'screen_id': 'mail', 'screen_name': '邮件'}),
+    ]
+    backend = ZzzBackendContext(ctx)
+
+    with pytest.raises(ScreenInfoError) as exc_info:
+        backend.upsert_screen_area('菜单', '按钮-邮件', [1, 1, 2, 2], goto_list=['邮件', '不存在的画面'])
+
+    msg = str(exc_info.value)
+    assert 'goto_list 目标画面不存在' in msg
+    assert 'list_screen_names' in msg
+    ctx.screen_loader.save_screen.assert_not_called()

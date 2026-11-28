@@ -35,6 +35,9 @@ _PASSTHROUGH_TOOLS = [
     ('upsert_screen_area', 'upsert_screen_area',
      {'screen_name': '菜单', 'area_name': '标题', 'pc_rect': [1, 1, 2, 2]}, ScreenInfoError),
     ('delete_screen_area', 'delete_screen_area', {'screen_name': '菜单', 'area_name': '标题'}, ScreenInfoError),
+    ('create_screen', 'create_screen', {'screen_id': 'menu_2', 'screen_name': '菜单2'}, ScreenInfoError),
+    ('list_screen_names', 'list_screen_names', {}, BackendNotReadyError),
+    ('goto_screen', 'goto_screen', {'target_screen_name': '菜单'}, ScreenInfoError),
     ('click_game', 'click_game', {'x': 1, 'y': 2}, BackendNotReadyError),
     ('key_tap', 'key_tap', {'key': 'esc'}, BackendNotReadyError),
     ('drag', 'drag', {'x1': 1, 'y1': 2, 'x2': 3, 'y2': 4}, BackendNotReadyError),
@@ -96,7 +99,7 @@ def test_screen_not_found_passes_through_with_examples(tool_name, kwargs) -> Non
     msg = str(exc_info.value)
     assert '画面名未找到: 不存在的画面' in msg
     assert f'示例: {"、".join(sorted(_KNOWN_SCREENS)[:10])} …' in msg  # 按字符排序后的前 10 个
-    assert 'analyze_screen' in msg  # 指路句指向已存在的工具
+    assert 'list_screen_names' in msg  # 指路句指向已存在的工具
     assert '原始错误: 画面 不存在' in msg
     ctx.screen_loader.save_screen.assert_not_called()
 

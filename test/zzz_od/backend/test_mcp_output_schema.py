@@ -38,6 +38,7 @@ from zzz_od.backend.schemas import (
     ApplicationInfo,
     ApplicationListResult,
     AreaMutationResult,
+    GotoScreenResult,
     InputTextResult,
     OcrText,
     OperationInfo,
@@ -49,6 +50,7 @@ from zzz_od.backend.schemas import (
     RunStartOut,
     RunStatusResult,
     RunStopResult,
+    ScreenCreateResult,
     WindowStatus,
 )
 
@@ -61,6 +63,9 @@ _CASES: list[tuple[str, dict[str, Any], type[BaseModel] | None]] = [
     ('analyze_screen', {'save_image': False}, None),
     ('upsert_screen_area', {'screen_name': '菜单', 'area_name': '标题', 'pc_rect': [1, 1, 2, 2]}, None),
     ('delete_screen_area', {'screen_name': '菜单', 'area_name': '标题'}, None),
+    ('create_screen', {'screen_id': 'zzz_smoke_screen', 'screen_name': '冒烟测试画面'}, None),
+    ('list_screen_names', {}, None),
+    ('goto_screen', {'target_screen_name': '邮件'}, None),
     ('close_game', {}, None),
     ('click_game', {'x': 1, 'y': 2}, None),
     ('key_tap', {'key': 'esc'}, None),
@@ -115,6 +120,12 @@ def _mock_backend() -> MagicMock:
         screen_name='菜单', area_name='标题', action='inserted', area_count=5)
     b.delete_screen_area.return_value = AreaMutationResult(
         screen_name='菜单', area_name='标题', action='deleted', area_count=4)
+    b.create_screen.return_value = ScreenCreateResult(
+        screen_id='zzz_smoke_screen', screen_name='冒烟测试画面')
+    b.list_screen_names.return_value = ['主界面', '菜单', '邮件']
+    b.goto_screen.return_value = GotoScreenResult(
+        arrived=False, current_screen='主界面', steps=['主界面 --菜单按钮--> 菜单'],
+        reason='路由图中无 菜单 -> 邮件 的路径(画面档 goto_list 未建档)')
     b.close_game.return_value = '已发送关闭游戏信号,可用 check_game_window 验证'
     b.click_game.return_value = True
     b.key_tap.return_value = '已按下 esc'
