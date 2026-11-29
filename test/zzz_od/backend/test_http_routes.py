@@ -418,6 +418,76 @@ def test_handle_game_operations_describe_missing_op_id() -> None:
     assert 'error' in json.loads(resp.body.decode('utf-8'))
 
 
+def test_handle_game_operations_flow(monkeypatch) -> None:
+    """GET /game/operations/flow?op_id=&mermaid= 返回节点流转图:12 键平铺(不包 result),query 原样转发给核心函数。
+
+    处理器只做「解析 query、转调、序列化、兜异常」四步,提取逻辑由 test_operation_flow.py 锁,
+    这里把核心函数打桩成一个记录入参、返回小结果的替身。
+    """
+    from zzz_od.backend import operation_flow
+    from zzz_od.backend.http.service_routes import handle_game_operations_flow
+    from zzz_od.backend.schemas import (
+        FlowAmbiguousResult,
+        FlowEdge,
+        FlowNode,
+        FlowResult,
+    )
+
+    backend = MagicMock()
+    core = MagicMock(return_value=FlowResult(
+        op_id=_MAP_TRANSPORT, class_name='MapTransport', module='zzz_od.operation.map_transport',
+        start_node='选择区域', node_count=1, edge_count=1, flow='# MapTransport', mermaid=None,
+        nodes=[FlowNode(cn='选择区域', method='choose_area', is_start_node=True,
+                        timeout_seconds=None, node_max_retry_times=3, reachable=True)],
+        edges=[FlowEdge(from_node='选择区域', to_node='目标', success=True,
+                        status='到达', ignore_status=False)],
+        diagnostics=[], notes=[],
+    ))
+    monkeypatch.setattr(operation_flow, 'describe_operation_flow', core)
+    request = MagicMock()
+    request.query_params = {'op_id': 'MapTransport', 'mermaid': 'true'}
+    resp = asyncio.run(handle_game_operations_flow(backend, request))
+    assert resp.status_code == 200
+    data = json.loads(resp.body.decode('utf-8'))
+    assert len(data) == 12 and 'result' not in data
+    assert data['op_id'] == _MAP_TRANSPORT
+    # 边的键是改名后的 from_node / to_node(与 MCP 结构通道同名)
+    assert data['edges'][0] == {
+        'from_node': '选择区域', 'to_node': '目标', 'success': True, 'status': '到达', 'ignore_status': False,
+    }
+    core.assert_called_once_with('MapTransport', mermaid=True)
+
+    # 短名多命中:体就是 {ambiguous, count, candidates}
+    core.return_value = FlowAmbiguousResult(ambiguous=True, count=2, candidates=['a.FakeOp', 'b.FakeOp'])
+    resp = asyncio.run(handle_game_operations_flow(backend, request))
+    assert resp.status_code == 200
+    assert json.loads(resp.body.decode('utf-8')) == {
+        'ambiguous': True, 'count': 2, 'candidates': ['a.FakeOp', 'b.FakeOp'],
+    }
+
+
+def test_handle_game_operations_flow_missing_and_error(monkeypatch) -> None:
+    """缺 op_id 与核心函数抛 ValueError 都回 200 + {error}(op 族端点口径,不引入 4xx/5xx)。"""
+    from zzz_od.backend import operation_flow
+    from zzz_od.backend.http.service_routes import handle_game_operations_flow
+
+    backend = MagicMock()
+    request = MagicMock()
+    request.query_params = {}
+    resp = asyncio.run(handle_game_operations_flow(backend, request))
+    assert resp.status_code == 200
+    assert json.loads(resp.body.decode('utf-8')) == {'error': '缺少 op_id query 参数'}
+
+    # 短名未找到 / 解析失败:核心函数抛 ValueError,报错原文进 error
+    monkeypatch.setattr(operation_flow, 'describe_operation_flow',
+                        MagicMock(side_effect=ValueError('未找到类名 Xyz 对应的 operation')))
+    request = MagicMock()
+    request.query_params = {'op_id': 'Xyz'}
+    resp = asyncio.run(handle_game_operations_flow(backend, request))
+    assert resp.status_code == 200
+    assert json.loads(resp.body.decode('utf-8')) == {'error': '未找到类名 Xyz 对应的 operation'}
+
+
 def test_handle_game_run_operation_op_id_via_query_args_via_body() -> None:
     """POST /game/run/operation:op_id 走 query、args 走 body;成功启动(_start 被调)。"""
     from zzz_od.backend.http.service_routes import handle_game_run_operation
@@ -490,4 +560,5 @@ def test_register_service_routes_adds_operation_routes() -> None:
     paths = {getattr(r, 'path', None) for r in app.routes}
     assert '/game/operations' in paths
     assert '/game/operations/describe' in paths
+    assert '/game/operations/flow' in paths
     assert '/game/run/operation' in paths

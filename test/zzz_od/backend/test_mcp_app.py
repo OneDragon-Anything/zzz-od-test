@@ -409,10 +409,10 @@ _CHARGE_PLAN_ITEM = 'zzz_od.application.charge_plan.charge_plan_config.ChargePla
 
 
 def test_registers_operation_tools() -> None:
-    """create_mcp_server 应注册 list_operations/describe_operation/run_operation。"""
+    """create_mcp_server 应注册 list_operations/describe_operation/describe_operation_flow/run_operation。"""
     mcp, _ = _mcp_with_backend()
     names = set(mcp._tool_manager._tools.keys())
-    assert {'list_operations', 'describe_operation', 'run_operation'} <= names
+    assert {'list_operations', 'describe_operation', 'describe_operation_flow', 'run_operation'} <= names
 
 
 def test_list_operations_contains_open_and_enter_game() -> None:

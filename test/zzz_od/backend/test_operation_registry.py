@@ -1,7 +1,7 @@
 """operation 扫描 / op_id 解析 / args 校验的单元测试。
 
 测试使用 MagicMock 伪造 ZContext(扫描纯反射,不依赖真实游戏/模型)。
-扫描会真实 import 主仓 operation/hollow_zero 承载包下的模块,以验证三重过滤与容错。
+扫描会真实 import 主仓 operation/hollow_zero/application 承载包下的模块,以验证三重过滤与容错。
 """
 
 import importlib
@@ -12,6 +12,7 @@ import pytest
 from zzz_od.backend.operation_registry import (
     coerce_dataclass_params,
     describe_operation,
+    match_short_name,
     resolve_op_class,
     scan_operations,
     validate_args,
@@ -27,13 +28,15 @@ def mock_ctx() -> MagicMock:
 # ---------- scan_operations ----------
 
 def test_scan_includes_known_ops(mock_ctx: MagicMock) -> None:
-    """扫描应包含 OpenAndEnterGame(operation 包)与 HollowRunner(hollow_zero 承载包)。"""
+    """扫描应包含 OpenAndEnterGame(operation 包)、HollowRunner(hollow_zero 承载包)与 LostVoidBangbooStore(application 承载包)。"""
     result = scan_operations(mock_ctx, refresh=True)
     op_ids = [o.op_id for o in result.operations]
     # operation 承载包下的裸 Operation 子类
     assert 'zzz_od.operation.enter_game.open_and_enter_game.OpenAndEnterGame' in op_ids
     # hollow_zero 承载包下的 ZOperation 子类(跨承载包)
     assert any(i.endswith('.HollowRunner') for i in op_ids)
+    # application 承载包下的裸 op(不是 Application 子类,不被过滤)
+    assert any(i.endswith('.LostVoidBangbooStore') for i in op_ids)
 
 
 def test_scan_includes_concrete_hollow_event_ops(mock_ctx: MagicMock) -> None:
@@ -55,7 +58,7 @@ def test_scan_excludes_application_subclasses_and_bases(mock_ctx: MagicMock) -> 
         assert base not in class_names, f'基类 {base} 不应出现'
     # *Base 后缀启发式兜底(DropResoniumBase 在 hollow_zero/event/drop_resonium.py)
     assert 'DropResoniumBase' not in class_names
-    # Application 子类不出现(RedemptionCodeApp 在 application/,本就不扫;再断言一次)
+    # Application 子类不出现(RedemptionCodeApp 在 application/,该包已纳入扫描,靠 Application 子类过滤排除)
     assert 'RedemptionCodeApp' not in class_names
 
 
@@ -131,6 +134,26 @@ def test_resolve_rejects_bad_format() -> None:
     """op_id 不含 . 时 raise。"""
     with pytest.raises(ValueError):
         resolve_op_class('NotAClass')
+
+
+# ---------- match_short_name ----------
+
+def test_match_short_name_three_forms() -> None:
+    """match_short_name 三形态:含点(完整 op_id)→ None;短名唯一命中 → 长度 1;短名无命中 → 空列表。
+
+    None 与空列表语义不同(None = 调用方走完整 op_id 实时解析,空列表 = 短名未找到),必须分得开。
+    三段共用一次真实全量扫描:注册表的扫描缓存是模块级全局,先强制重扫一次,不依赖前序用例留下的缓存。
+    """
+    real_full = 'zzz_od.operation.map_transport.MapTransport'
+    scan_operations(None, refresh=True)
+
+    assert match_short_name(real_full) is None
+
+    hits = match_short_name('MapTransport')
+    assert len(hits) == 1
+    assert hits[0].op_id == real_full
+
+    assert match_short_name('NoSuchOpXyz') == []
 
 
 # ---------- validate_args ----------

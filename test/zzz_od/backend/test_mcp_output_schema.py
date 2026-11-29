@@ -6,7 +6,9 @@
    不写死个数)——mys 四件是 ``-> dict``、没有 outputSchema,天然不入锁;
 2. union 两分支入锁:run 家族四个工具(``open_game`` / ``run_one_dragon`` / ``run_standalone_app`` /
    ``run_operation``)各调两次,``block=False`` 校验 ``RunStartOut`` 分支、``block=True`` 校验
-   ``RunFinishOut`` 分支;
+   ``RunFinishOut`` 分支;``describe_operation_flow`` 按完整 op_id / 短名各调一次,分别校验
+   ``FlowOut`` / ``AmbiguousCandidatesOut`` 分支;每个 union 工具该有哪两个分支,由用例里的期望表
+   逐工具核对;
 3. 异步工具(run 家族 + config 六件)用 ``asyncio.run`` 调。
 
 另锁 ``create_screen`` / ``goto_screen`` 的入参转发(工具层 → backend):用例表里传非默认值,冒烟循环后用
@@ -33,14 +35,21 @@ from pydantic import BaseModel
 from one_dragon.base.config.config_item import ConfigItem
 from one_dragon.base.operation.operation_base import OperationResult
 from one_dragon.base.screen.screen_match import AreaMatchDetail, AreaType, ScreenMatch
-from zzz_od.backend import operation_registry
+from zzz_od.backend import operation_flow, operation_registry
 from zzz_od.backend.mcp import app as app_mod
 from zzz_od.backend.mcp.app import create_mcp_server
 from zzz_od.backend.schemas import (
+    AmbiguousCandidatesOut,
     AnalyzeScreenResult,
     ApplicationInfo,
     ApplicationListResult,
     AreaMutationResult,
+    FlowAmbiguousResult,
+    FlowDiagnostic,
+    FlowEdge,
+    FlowNode,
+    FlowOut,
+    FlowResult,
     GotoScreenResult,
     InputTextResult,
     OcrText,
@@ -106,7 +115,19 @@ _CASES: list[tuple[str, dict[str, Any], type[BaseModel] | None]] = [
     ('run_standalone_app', {'block': True}, RunFinishOut),
     ('run_operation', {'op_id': _OP_ID, 'args': {}, 'block': False}, RunStartOut),
     ('run_operation', {'op_id': _OP_ID, 'args': {}, 'block': True}, RunFinishOut),
+    # describe_operation_flow:union 两分支各调一次(完整 op_id → FlowOut;短名多命中 → AmbiguousCandidatesOut)
+    ('describe_operation_flow', {'op_id': _OP_ID, 'mermaid': True}, FlowOut),
+    ('describe_operation_flow', {'op_id': 'OpenAndEnterGame'}, AmbiguousCandidatesOut),
 ]
+
+#: union 工具的分支期望表:工具名 → 该有的两个分支(新增 union 工具时在这里加一行)
+_UNION_BRANCHES: dict[str, set[type[BaseModel]]] = {
+    'open_game': {RunStartOut, RunFinishOut},
+    'run_one_dragon': {RunStartOut, RunFinishOut},
+    'run_standalone_app': {RunStartOut, RunFinishOut},
+    'run_operation': {RunStartOut, RunFinishOut},
+    'describe_operation_flow': {FlowOut, AmbiguousCandidatesOut},
+}
 
 
 def _mock_backend() -> MagicMock:
@@ -236,6 +257,38 @@ def test_output_schema_matches_runtime_returns(monkeypatch) -> None:
             'json_serializable': True, 'coercible': False,
         }],
     })
+    # 流转图提取同理(核心函数会 import 整棵 operation 包):按入参形态分流桩——含点(完整 op_id)
+    # 返回填满每个字段的小结果,不含点(短名)返回多命中候选
+    flow_result = FlowResult(
+        op_id=_OP_ID, class_name='OpenAndEnterGame',
+        module='zzz_od.operation.enter_game.open_and_enter_game',
+        start_node='画面识别', node_count=2, edge_count=2,
+        flow='# OpenAndEnterGame · 2节点 2边 · 起点=画面识别', mermaid='flowchart TD',
+        nodes=[
+            # 可空的 timeout_seconds 两个取值各出现一次
+            FlowNode(cn='画面识别', method='check_screen', is_start_node=True,
+                     timeout_seconds=30.0, node_max_retry_times=60, reachable=True),
+            FlowNode(cn='下一步', method='next_step', is_start_node=False,
+                     timeout_seconds=None, node_max_retry_times=3, reachable=False),
+        ],
+        edges=[
+            # 边的五个字段都非默认地过一遍 schema:来源 / 去向 / 两个方向 / status 与断名边
+            FlowEdge(from_node='画面识别', to_node='下一步', success=True,
+                     status='继续', ignore_status=False),
+            FlowEdge(from_node=None, to_node='下一步', success=False,
+                     status=None, ignore_status=True),
+        ],
+        diagnostics=[FlowDiagnostic(level='warn', code='unreachable_node', message='节点「下一步」从起点不可达')],
+        notes=['固定说明一', '固定说明二'],
+    )
+
+    def _fake_describe_operation_flow(op_id: str, mermaid: bool = False) -> FlowResult | FlowAmbiguousResult:
+        """含点 = 完整 op_id → 小结果;不含点 = 短名 → 多命中候选。"""
+        if '.' in op_id:
+            return flow_result
+        return FlowAmbiguousResult(ambiguous=True, count=2, candidates=['a.FakeOp', 'b.FakeOp'])
+
+    monkeypatch.setattr(operation_flow, 'describe_operation_flow', _fake_describe_operation_flow)
 
     backend = _mock_backend()
     mcp = create_mcp_server(backend)
@@ -243,14 +296,15 @@ def test_output_schema_matches_runtime_returns(monkeypatch) -> None:
 
     # 覆盖断言:用例表的工具名集合 == outputSchema 非空的工具全集(mys 四件 -> dict 无 schema,不在集内)
     assert {name for name, _, _ in _CASES} == {name for name, tool in tools.items() if tool.output_schema}
-    # union 工具(顶层 result 是 anyOf)的两个分支都要有用例:少一个分支就锁不住那个分支
+    # union 工具(顶层 result 是 anyOf)的集合与每个工具的两个分支都按期望表核对:少一个分支就锁不住那个分支
     union_tools = {name for name, tool in tools.items()
                    if tool.output_schema and _is_union_schema(tool.output_schema)}
     branch_cases: dict[str, set[type[BaseModel]]] = {}
     for name, _, branch in _CASES:
         if branch is not None:
             branch_cases.setdefault(name, set()).add(branch)
-    assert all(branch_cases.get(name) == {RunStartOut, RunFinishOut} for name in union_tools)
+    assert union_tools == set(_UNION_BRANCHES)
+    assert branch_cases == _UNION_BRANCHES
 
     drifted: list[str] = []
     for name, kwargs, branch in _CASES:
