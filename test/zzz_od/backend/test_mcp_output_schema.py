@@ -6,9 +6,10 @@
    不写死个数)——mys 四件是 ``-> dict``、没有 outputSchema,天然不入锁;
 2. union 两分支入锁:run 家族四个工具(``open_game`` / ``run_one_dragon`` / ``run_standalone_app`` /
    ``run_operation``)各调两次,``block=False`` 校验 ``RunStartOut`` 分支、``block=True`` 校验
-   ``RunFinishOut`` 分支;``describe_operation_flow`` 按完整 op_id / 短名各调一次,分别校验
-   ``FlowOut`` / ``AmbiguousCandidatesOut`` 分支;每个 union 工具该有哪两个分支,由用例里的期望表
-   逐工具核对;
+   ``RunFinishOut`` 分支;``describe_operation`` 与 ``describe_operation_flow`` 各按完整 op_id / 短名
+   调一次,分别校验单命中分支(``OperationDescOut`` / ``FlowOut``)与短名多命中分支
+   (``AmbiguousMatchesOut`` / ``AmbiguousCandidatesOut``);每个 union 工具该有哪两个分支,由用例里的
+   期望表逐工具核对;
 3. 异步工具(run 家族 + config 七件)用 ``asyncio.run`` 调。
 
 另锁 ``create_screen`` / ``goto_screen`` 的入参转发(工具层 → backend):用例表里传非默认值,冒烟循环后用
@@ -41,6 +42,7 @@ from zzz_od.backend.mcp import app as app_mod
 from zzz_od.backend.mcp.app import create_mcp_server
 from zzz_od.backend.schemas import (
     AmbiguousCandidatesOut,
+    AmbiguousMatchesOut,
     AnalyzeScreenResult,
     ApplicationInfo,
     ApplicationListResult,
@@ -54,6 +56,7 @@ from zzz_od.backend.schemas import (
     GotoScreenResult,
     InputTextResult,
     OcrText,
+    OperationDescOut,
     OperationInfo,
     OperationListResult,
     OperationParam,
@@ -95,7 +98,9 @@ _CASES: list[tuple[str, dict[str, Any], type[BaseModel] | None]] = [
     ('get_run_status', {}, None),
     ('stop_run', {}, None),
     ('list_operations', {}, None),
-    ('describe_operation', {'op_id': _OP_ID}, None),
+    # describe_operation:union 两分支各调一次(完整 op_id → 单命中;短名 → 多命中候选)
+    ('describe_operation', {'op_id': _OP_ID}, OperationDescOut),
+    ('describe_operation', {'op_id': 'OpenAndEnterGame'}, AmbiguousMatchesOut),
     ('add_config_item', {'app_id': 'charge_plan', 'list_field': 'plan_list', 'item_dict': {
         'category_name': '实战模拟室', 'mission_type_name': '基础材料',
         'mission_name': '调查专项', 'plan_times': 1,
@@ -131,6 +136,7 @@ _UNION_BRANCHES: dict[str, set[type[BaseModel]]] = {
     'run_one_dragon': {RunStartOut, RunFinishOut},
     'run_standalone_app': {RunStartOut, RunFinishOut},
     'run_operation': {RunStartOut, RunFinishOut},
+    'describe_operation': {OperationDescOut, AmbiguousMatchesOut},
     'describe_operation_flow': {FlowOut, AmbiguousCandidatesOut},
 }
 
@@ -259,7 +265,8 @@ def test_output_schema_matches_runtime_returns(monkeypatch) -> None:
         )],
         failures=['zzz_od.operation.demo: 导入失败示例'],
     ))
-    monkeypatch.setattr(operation_registry, 'describe_operation', lambda _ctx, _op_id: {
+    # describe 同理按入参形态分流桩:含点(完整 op_id)返回单条描述,不含点(短名)返回多命中候选
+    describe_single = {
         'op_id': _OP_ID, 'class_name': 'OpenAndEnterGame',
         'module': 'zzz_od.operation.enter_game.open_and_enter_game',
         'description': '打开并进入游戏', 'debuggable': True,
@@ -267,7 +274,19 @@ def test_output_schema_matches_runtime_returns(monkeypatch) -> None:
             'name': 'area_name', 'annotation': 'str', 'required': True, 'default': None,
             'json_serializable': True, 'coercible': False,
         }],
-    })
+    }
+
+    def _fake_describe_operation(_ctx, op_id: str) -> dict:
+        """含点 = 完整 op_id → 单条描述;不含点 = 短名 → 多命中候选。"""
+        if '.' in op_id:
+            return describe_single
+        return {
+            'ambiguous': True, 'count': 2,
+            'matches': [describe_single,
+                        {**describe_single, 'op_id': 'pkg.b.OpenAndEnterGame', 'module': 'pkg.b'}],
+        }
+
+    monkeypatch.setattr(operation_registry, 'describe_operation', _fake_describe_operation)
     # 流转图提取同理(核心函数会 import 整棵 operation 包):按入参形态分流桩——含点(完整 op_id)
     # 返回填满每个字段的小结果,不含点(短名)返回多命中候选
     flow_result = FlowResult(

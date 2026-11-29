@@ -438,6 +438,20 @@ def test_list_operations_error_passes_through(monkeypatch) -> None:
         make_list_operations(MagicMock())()
 
 
+def test_list_operations_query_filters_and_reports_total() -> None:
+    """list_operations 带 query:只返回 op_id 命中子串的条目,total 是过滤前的全量数;不传 query 返回全量。"""
+    from zzz_od.backend.mcp.service_app import make_list_operations
+
+    backend = MagicMock()
+    hit = make_list_operations(backend)(query='transport')
+    assert hit.total > len(hit.operations) > 0
+    # 大小写不敏感:小写关键字能命中靠类名后缀才匹配的条目(如 TransportByCompendium)
+    assert all('transport' in o.op_id.lower() for o in hit.operations)
+    # 不传 query = 全量:total 等于条数,且与带 query 时的 total(全量数)一致
+    all_ops = make_list_operations(backend)()
+    assert all_ops.total == len(all_ops.operations) == hit.total
+
+
 def test_describe_operation_delegates() -> None:
     """describe_operation 纯反射参数 schema(op_id 走参数),返回 OperationDescOut。"""
     from zzz_od.backend.mcp.service_app import make_describe_operation
@@ -460,6 +474,27 @@ def test_describe_operation_error_on_bad_op() -> None:
         make_describe_operation(backend)(_CHARGE_PLAN_ITEM)
 
 
+def test_describe_operation_ambiguous_returns_matches(monkeypatch) -> None:
+    """describe_operation 短名多命中分支:转 AmbiguousMatchesOut(全部候选的完整描述),不当报错抛。"""
+    from zzz_od.backend import operation_registry
+    from zzz_od.backend.mcp.service_app import make_describe_operation
+    from zzz_od.backend.schemas import AmbiguousMatchesOut, OperationDescOut
+
+    single = {
+        'op_id': 'pkg.a.FakeDupOp', 'class_name': 'FakeDupOp', 'module': 'pkg.a',
+        'description': '同名假 op', 'debuggable': True, 'params': [],
+    }
+    monkeypatch.setattr(operation_registry, 'describe_operation', lambda _ctx, _op_id: {
+        'ambiguous': True, 'count': 2,
+        'matches': [single, {**single, 'op_id': 'pkg.b.FakeDupOp', 'module': 'pkg.b'}],
+    })
+    out = make_describe_operation(MagicMock())('FakeDupOp')
+    assert isinstance(out, AmbiguousMatchesOut)
+    assert out.ambiguous is True
+    assert [m.op_id for m in out.matches] == ['pkg.a.FakeDupOp', 'pkg.b.FakeDupOp']
+    assert all(isinstance(m, OperationDescOut) for m in out.matches)
+
+
 def test_run_operation_runs_via_slot() -> None:
     """合法 op_id + 空 args → run_slot._start 被调(op_factory 路径),返回受理结果 RunStartOut。"""
     from zzz_od.backend.mcp.service_app import make_run_operation
@@ -473,6 +508,16 @@ def test_run_operation_runs_via_slot() -> None:
     op_factory = call.kwargs.get('op_factory') or call.args[1]
     assert callable(op_factory)
     assert call.kwargs.get('display_name') == _OPEN_AND_ENTER      # op_id 作定位标识
+
+
+def test_run_operation_accepts_short_name() -> None:
+    """run_operation 支持类名短名(唯一命中)→ 正常受理,display_name 回填完整 op_id(运行状态里定位得到具体 op)。"""
+    from zzz_od.backend.mcp.service_app import make_run_operation
+
+    backend = _mock_backend()
+    res = asyncio.run(make_run_operation(backend)(op_id='OpenAndEnterGame', args={}, block=False))
+    assert isinstance(res, RunStartOut)
+    assert backend.run_slot._start.call_args.kwargs.get('display_name') == _OPEN_AND_ENTER
 
 
 def test_run_operation_rejects_non_operation() -> None:

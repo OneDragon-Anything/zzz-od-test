@@ -381,7 +381,7 @@ def _request_with_body(query: dict, body: dict | None) -> MagicMock:
 
 
 def test_handle_game_operations_list() -> None:
-    """GET /game/operations 返回 operation 列表(含 OpenAndEnterGame)。"""
+    """GET /game/operations 返回 operation 列表(含 OpenAndEnterGame);不带 query 时 total 等于条数。"""
     from zzz_od.backend.http.service_routes import handle_game_operations
 
     backend = MagicMock()
@@ -390,6 +390,22 @@ def test_handle_game_operations_list() -> None:
     data = json.loads(resp.body.decode('utf-8'))
     op_ids = [o['op_id'] for o in data['operations']]
     assert _OPEN_AND_ENTER in op_ids
+    assert data['total'] == len(op_ids)
+
+
+def test_handle_game_operations_query_filters() -> None:
+    """GET /game/operations?query=:只返回 op_id 命中子串的条目(仍是带参数 schema 的完整条目),total 是过滤前的全量数。"""
+    from zzz_od.backend.http.service_routes import handle_game_operations
+
+    backend = MagicMock()
+    request = MagicMock()
+    request.query_params = {'query': 'transport'}
+    resp = asyncio.run(handle_game_operations(backend, request))
+    assert resp.status_code == 200
+    data = json.loads(resp.body.decode('utf-8'))
+    assert data['total'] > len(data['operations']) > 0
+    assert all('transport' in o['op_id'].lower() for o in data['operations'])
+    assert all('params' in o for o in data['operations'])
 
 
 def test_handle_game_operations_describe() -> None:
@@ -505,6 +521,21 @@ def test_handle_game_run_operation_op_id_via_query_args_via_body() -> None:
     call = backend.run_slot._start.call_args
     assert call.args[0] == 'http'
     assert call.kwargs.get('display_name') == _OPEN_AND_ENTER
+
+
+def test_handle_game_run_operation_accepts_short_name() -> None:
+    """POST /game/run/operation 支持类名短名(与 MCP run_operation 同契约):_start 被调,display_name 回填完整 op_id。"""
+    from zzz_od.backend.http.service_routes import handle_game_run_operation
+
+    backend = MagicMock()
+    backend.run_slot._start.return_value = (True, Future())
+    backend.query_status.return_value = RunStatusResult(
+        state='running', source='http', started_at='2026-07-02T00:00:00', duration_seconds=1.0)
+    request = _request_with_body({'op_id': 'OpenAndEnterGame', 'block': 'false'}, {})
+    resp = asyncio.run(handle_game_run_operation(backend, request))
+    assert resp.status_code == 200
+    assert json.loads(resp.body.decode('utf-8'))['started'] is True
+    assert backend.run_slot._start.call_args.kwargs.get('display_name') == _OPEN_AND_ENTER
 
 
 def test_handle_game_run_operation_rejects_non_operation() -> None:
