@@ -7,10 +7,19 @@
 
 fixture(`screens/影像店营业/`):`经营状况-未营业.webp`、`经营状况.webp`(正在营业)、`昨日账本.webp`、`查看经营状况-选项.webp`、`POINT_3-阿玖旁白.webp`。
 """
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from cv2.typing import MatLike
 from test.conftest import TestContext
 
+from one_dragon.base.geometry.point import Point
+from one_dragon.base.geometry.rectangle import Rect
+from one_dragon.base.matcher.match_result import MatchResult
 from zzz_od.application.random_play.random_play_app import RandomPlayApp
 from zzz_od.application.random_play.random_play_config import RandomPlayTransportPoint
+from zzz_od.game_data.agent import AgentEnum
 
 
 class TestRandomPlayApp:
@@ -63,4 +72,49 @@ class TestRandomPlayApp:
         result = op.handle_interaction_dialog()
         assert not result.is_success, '阿玖旁白态应点对话框标题后 round_retry,不应 success'
         assert result.status == '继续对话', f'应返回「继续对话」,实际 {result.status}'
+
+    def test_get_pos_by_avatar_tries_next_template_when_first_missing(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """第一个头像模板不存在时继续尝试第二个，并返回同一角色的位置。"""
+        agent = AgentEnum.ANBY.value
+        monkeypatch.setattr(agent, 'template_id_list', ['missing', 'variant_b'])
+        template_calls: list[str] = []
+
+        def get_template(sub_dir: str, template_id: str) -> object | None:
+            assert sub_dir == 'predefined_team'
+            template_calls.append(template_id)
+            return None if template_id == 'avatar_missing' else object()
+
+        def match_one_by_feature(
+            source: MatLike,
+            template_sub_dir: str,
+            template_id: str,
+        ) -> MatchResult | None:
+            if get_template(template_sub_dir, template_id) is None:
+                return None
+            return MatchResult(0.9, 1, 2, 3, 4)
+
+        area = SimpleNamespace(rect=Rect(0, 0, 100, 100), left_top=Point(10, 20))
+
+        def get_area(screen_name: str, area_name: str) -> SimpleNamespace:
+            assert screen_name == '影像店营业'
+            assert area_name == '宣传员列表'
+            return area
+
+        app = object.__new__(RandomPlayApp)
+        app.ctx = SimpleNamespace(
+            screen_loader=SimpleNamespace(get_area=get_area),
+            tm=SimpleNamespace(match_one_by_feature=match_one_by_feature),
+        )
+
+        result = app.get_pos_by_avatar(
+            np.zeros((100, 100, 3), dtype=np.uint8),
+            agent.agent_name,
+        )
+
+        assert result is not None
+        assert (result.center.x, result.center.y) == (12, 24)
+        assert template_calls == ['avatar_missing', 'avatar_variant_b']
 
