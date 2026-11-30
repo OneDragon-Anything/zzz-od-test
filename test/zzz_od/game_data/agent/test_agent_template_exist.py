@@ -1,6 +1,9 @@
+from pathlib import Path
+
+import pytest
 from test.conftest import TestContext
 
-from one_dragon.base.screen.template_info import TemplateInfo
+from one_dragon.base.screen.template_info import TemplateInfo, get_template_dir_path
 from zzz_od.game_data.agent import (
     AgentEnum,
     AgentStateCheckWay,
@@ -39,17 +42,37 @@ class TestAgentTemplateExist:
     所有状态模板都需要坐标；模板匹配状态还需要原图。mask.png 是可选的检测范围限制。
     """
 
-    def test_battle_avatar(self, test_context: TestContext):
-        """战斗头像:每个 Agent × 每个皮肤 × 前台/后台(``avatar_1_`` / ``avatar_2_``),raw 必须可读。"""
-        missing = []
+    @pytest.mark.parametrize(
+        ('sub_dir', 'prefix'),
+        [
+            ('battle', 'avatar_1_'),
+            ('battle', 'avatar_2_'),
+            ('battle', 'avatar_chain_'),
+            ('battle', 'avatar_quick_'),
+            ('hollow', 'avatar_'),
+            ('predefined_team', 'avatar_'),
+        ],
+        ids=['battle_front', 'battle_backup', 'chain', 'quick_assist', 'hollow', 'predefined_team'],
+    )
+    def test_avatar(self, test_context: TestContext, sub_dir: str, prefix: str) -> None:
+        """每个 Agent 的每类头像场景至少有一个可用变体，已有目录的 raw 必须可读。"""
+        missing: list[str] = []
         for agent_enum in AgentEnum:
-            for tid in agent_enum.value.template_id_list:
-                for prefix in ('avatar_1_', 'avatar_2_'):
-                    template_id = prefix + tid
-                    template = test_context.template_loader.get_template('battle', template_id)
-                    if template is None or template.raw is None:
-                        missing.append(f'battle/{template_id}')
-        assert not missing, f'缺失代理人头像模板: {missing}'
+            agent = agent_enum.value
+            has_usable_template = False
+            for template_variant_id in agent.template_id_list:
+                template_id = prefix + template_variant_id
+                template_dir = Path(get_template_dir_path(sub_dir, template_id))
+                if not template_dir.is_dir():
+                    continue
+                template = test_context.template_loader.get_template(sub_dir, template_id)
+                if template is None or template.raw is None:
+                    missing.append(f'{sub_dir}/{template_id}: raw 不可读')
+                    continue
+                has_usable_template = True
+            if not has_usable_template:
+                missing.append(f'{sub_dir}/{prefix}{{agent_id}}({agent.agent_name} 无可用变体)')
+        assert not missing, f'代理人头像模板不完整: {missing}'
 
     def test_common_agent_state(self, test_context: TestContext):
         """通用状态(能量/特殊/终结技/格挡/切人冷却,template_id 已含 pos),按 check_way 断言资产。"""
