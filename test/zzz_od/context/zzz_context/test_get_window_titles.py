@@ -9,9 +9,11 @@ from zzz_od.context.zzz_context import ZContext
 @pytest.mark.parametrize('region', ['cn', 'cn_b', 'us', 'eu', 'asia', 'twhkmo'])
 def test_default_titles_do_not_depend_on_region(region: str) -> None:
     ctx = SimpleNamespace(game_account_config=SimpleNamespace(
-        game_region=region, use_custom_win_title=False,
+        game_region=region, use_custom_win_title=False, custom_win_title='',
     ))
-    assert ZContext.get_window_titles(ctx) == ['绝区零', 'ZenlessZoneZero']
+    assert ZContext.get_window_titles(ctx) == [
+        '绝区零', 'ZenlessZoneZero', '绝区零Beta', 'ZenlessZoneZeroBeta',
+    ]
 
 
 def test_custom_title_is_the_only_candidate() -> None:
