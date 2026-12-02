@@ -66,7 +66,8 @@ _SECRET_SAMPLES: tuple[str, ...] = (
 
 class ScriptedHttpSend:
     """剧本式假发送（零网络）：按「URL 前缀 → 响应」注册表首匹配分流，
-    未命中即断言失败；记录全部调用供断言。"""
+    未命中即断言失败；记录全部调用供断言。路由值是异常实例时抛出该异常
+    （演网络层超时等非业务异常）。"""
 
     def __init__(self, *routes: tuple[str, HttpSendResult]) -> None:
         self.calls: list[tuple[str, str, dict[str, str], bytes | None]] = []
@@ -82,6 +83,8 @@ class ScriptedHttpSend:
         self.calls.append((url, method, dict(headers), body))
         for route_prefix, result in self._routes.items():
             if url.startswith(route_prefix):
+                if isinstance(result, BaseException):
+                    raise result
                 return result
         raise AssertionError(f'剧本外请求（测试剧本缺路由）: {method} {url}')
 
@@ -347,6 +350,23 @@ def test_ticket_delivery_error_resets_and_leaves_files_untouched(
 
     # 消费即清除：下次调用走正常业务路径（预置会话带过期标记 → 过期短路信封）
     assert controller.get_characters()['status'] == 'session_expired'
+
+
+def test_ticket_transport_error_resets_verification(
+    controller: MysAccessController, send: ScriptedHttpSend, verifiers: list[FakeVerifier],
+) -> None:
+    """票据回传后带票据重发登录遇到非业务异常（网络超时等，不是 MysApiError）：同样要复位——
+    否则状态卡在 awaiting_ticket，之后每次调用都回旧验证 URL，只能登出解围。"""
+    send.add_route((LOGIN_URL, _need_verification_result('s-1')))
+    controller.login(_USERNAME, _PASSWORD)
+
+    send.add_route((LOGIN_URL, TimeoutError('模拟带票据重发时网络超时')))
+    verifiers[0].deliver({'session_id': 's-1', 'ticket': _ticket()})
+
+    assert verifiers[0].closed is True  # verifier 关闭
+    env_err = controller.get_characters()  # 状态回 idle：错误留档在下次调用体现一次
+    assert env_err['status'] == 'error'
+    assert '人机验证收尾异常(TimeoutError)' in env_err['message']
 
 
 def test_cancelled_resets_then_new_login_builds_new_verifier(

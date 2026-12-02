@@ -245,16 +245,31 @@ def test_goto_screen_click_failure_interrupts(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_goto_screen_max_steps_exhausted(monkeypatch: pytest.MonkeyPatch) -> None:
-    """每轮都识别成同一非目标画面且路由可达（模拟成环）：点满 max_steps 次后以 max_steps 中断。"""
+    """每轮都识别成同一非目标画面且路由可达（模拟成环）：点满 max_steps 次后，再识别一次确认未到达才中断。
+
+    识别序列比点击多一个：预算用完只代表不再点击，到达确认不受预算限制。
+    """
     max_steps = 3
-    scene = _goto_scene(monkeypatch, recognized=['A'] * max_steps)
+    scene = _goto_scene(monkeypatch, recognized=['A'] * (max_steps + 1))
     _stub_sleep(monkeypatch)
 
     result = scene.backend.goto_screen('B', max_steps=max_steps)
 
     _assert_interrupted(result, current_screen='A', steps=[f'A --{_EXIT_AREA_NAME}--> B'] * max_steps)
-    assert f'超过 max_steps={max_steps} 步' in result.reason
+    assert f'点击 {max_steps} 次后未到达' in result.reason
     assert scene.ctx.controller.click.call_count == max_steps
+
+
+def test_goto_screen_arrives_on_last_click_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    """一跳可达且 max_steps=1：点完唯一一次预算后仍要识别，确认到达后返回成功而不是按预算用尽中断。"""
+    scene = _goto_scene(monkeypatch, recognized=['A', 'B'])
+    _stub_sleep(monkeypatch)
+
+    result = scene.backend.goto_screen('B', max_steps=1)
+
+    assert result == GotoScreenResult(
+        arrived=True, current_screen='B', steps=[f'A --{_EXIT_AREA_NAME}--> B'], reason=None)
+    assert scene.ctx.controller.click.call_count == 1
 
 
 # ===== goto_screen：异常通道 =====

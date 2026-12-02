@@ -9,6 +9,8 @@
 跨站防线——即页面回传 payload 后服务端应表现的行为。
 """
 
+import base64
+import hashlib
 from collections.abc import Iterator
 from urllib.parse import urlsplit
 
@@ -134,6 +136,20 @@ def test_verify_page_serves_dual_geetest_scripts_and_csp(verifier: AigisVerifier
     assert 'https://webstatic.mihoyo.com/dora/lib/geetest/v4/gt4.js' in html
     assert 'https://static.geetest.com/static/js/gt.0.5.0.js' in html
     assert '<meta name="referrer" content="no-referrer">' in html
+
+
+def test_verify_page_csp_authorizes_inline_script_by_hash(verifier: AigisVerifier) -> None:
+    """CSP 的 script-src 带页面内联启动脚本的 sha256：不带的话浏览器静默拦截该脚本，
+    页面停在「正在获取验证挑战…」、验证码永不初始化。按浏览器口径独立复算（开闭标签间全部字符）。"""
+    verify_url = verifier.start(_challenge('session-1', _GT4_DATA))
+    response = requests.get(verify_url, timeout=5)
+    html = response.text
+
+    inline_body = html.split('<script>', 1)[1].split('</script>', 1)[0]
+    expected = base64.b64encode(hashlib.sha256(inline_body.encode('utf-8')).digest()).decode('ascii')
+    script_src = response.headers['Content-Security-Policy'].split('script-src', 1)[1].split(';', 1)[0]
+    assert f"'sha256-{expected}'" in script_src
+    assert "'unsafe-inline'" not in script_src  # 精确授权,不放宽给注入内容
 
 
 def test_get_challenge_returns_pending_challenge(verifier: AigisVerifier) -> None:
