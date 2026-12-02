@@ -38,6 +38,8 @@ _PASSTHROUGH_TOOLS = [
     ('create_screen', 'create_screen', {'screen_id': 'menu_2', 'screen_name': '菜单2'}, ScreenInfoError),
     ('list_screen_names', 'list_screen_names', {}, BackendNotReadyError),
     ('goto_screen', 'goto_screen', {'target_screen_name': '菜单'}, ScreenInfoError),
+    ('get_screen_detail', 'get_screen_detail', {'screen_name': '菜单'}, ScreenInfoError),
+    ('delete_screen', 'delete_screen', {'screen_name': '菜单'}, ScreenInfoError),
     ('click_game', 'click_game', {'x': 1, 'y': 2}, BackendNotReadyError),
     ('key_tap', 'key_tap', {'key': 'esc'}, BackendNotReadyError),
     ('drag', 'drag', {'x1': 1, 'y1': 2, 'x2': 3, 'y2': 4}, BackendNotReadyError),
@@ -84,11 +86,15 @@ def test_tool_passes_backend_exception_through(tool_name, backend_method, kwargs
     ('tool_name', 'kwargs'), [
         ('upsert_screen_area', {'screen_name': '不存在的画面', 'area_name': '标题', 'pc_rect': [1, 1, 2, 2]}),
         ('delete_screen_area', {'screen_name': '不存在的画面', 'area_name': '标题'}),
+        ('get_screen_detail', {'screen_name': '不存在的画面'}),
     ],
-    ids=['upsert_screen_area', 'delete_screen_area'],
+    ids=['upsert_screen_area', 'delete_screen_area', 'get_screen_detail'],
 )
 def test_screen_not_found_passes_through_with_examples(tool_name, kwargs) -> None:
-    """画面名未找到 → backend raise ScreenInfoError(文案带「画面名未找到」+ 既有画面名示例),工具层透传且不写盘。"""
+    """画面名未找到 → backend raise ScreenInfoError(文案带「画面名未找到」+ 既有画面名示例),工具层透传且不写盘。
+
+    ``delete_screen`` 的同一条文案由 backend 层锁(test_delete_screen.py),不重复入表。
+    """
     ctx = MagicMock(name='ZContext')
     ctx.screen_loader.screen_info_list = [SimpleNamespace(screen_name=n) for n in _KNOWN_SCREENS]
     ctx.screen_loader.get_screen.side_effect = Exception('画面 不存在')  # 框架 get_screen 未找到抛的是裸 Exception

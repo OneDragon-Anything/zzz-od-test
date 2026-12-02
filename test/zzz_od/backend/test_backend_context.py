@@ -598,3 +598,89 @@ def test_upsert_screen_area_rejects_unknown_goto_list_target() -> None:
     assert 'goto_list 目标画面不存在' in msg
     assert 'list_screen_names' in msg
     ctx.screen_loader.save_screen.assert_not_called()
+
+
+def test_upsert_screen_area_inherits_screen_pc_alt() -> None:
+    """upsert_screen_area:锁光标画面(pc_alt=True)上的既有区域整体改写后,内存里该区域的 pc_alt 等于画面级——
+    应用运行点击只认区域自己的标记,写盘后的重载沿用内存里的区域对象,不抄送就要等到 server 重启才恢复。"""
+    from one_dragon.base.screen.screen_info import ScreenInfo
+    from zzz_od.backend.schemas import AreaMutationResult
+
+    screen = ScreenInfo({'screen_id': 'alt_screen', 'screen_name': '锁光标画面', 'pc_alt': True,
+                         'area_list': [{'area_name': '地图', 'pc_rect': [1, 1, 2, 2]}]})
+    ctx = MagicMock()
+    ctx.ready_for_application = True
+    ctx.screen_loader.screen_info_list = [screen]
+    ctx.screen_loader.get_screen.return_value = screen
+    backend = ZzzBackendContext(ctx)
+
+    result = backend.upsert_screen_area('锁光标画面', '地图', [1, 1, 3, 3])
+
+    assert result == AreaMutationResult(
+        screen_name='锁光标画面', area_name='地图', action='updated', area_count=1)
+    assert screen.area_list[0].pc_alt is True  # 与画面级 pc_alt 一致;不抄送时是构造缺省的 False
+
+
+@pytest.mark.parametrize(
+    ('area_type', 'extra_kwargs', 'msg_fragment'),
+    [
+        pytest.param('none', {'text': '确认'}, '与 text 矛盾', id='none-with-text'),
+        pytest.param('template', {'text': '确认'}, '与 text 矛盾', id='template-with-text'),
+        pytest.param('none', {'template_id': 'tpl_menu'}, '与 template_id 矛盾', id='none-with-template'),
+        pytest.param('text', {'template_id': 'tpl_menu'}, '与 template_id 矛盾', id='text-with-template'),
+        pytest.param(None, {'text': '确认', 'template_id': 'tpl_menu'}, '与 template_id 矛盾', id='both-inferred'),
+    ],
+)
+def test_upsert_screen_area_rejects_type_field_contradiction(
+        area_type: str | None, extra_kwargs: dict[str, str], msg_fragment: str) -> None:
+    """upsert_screen_area:类型专属字段挂错类型 → raise ScreenInfoError(文案指明矛盾与改法),不写盘不落档。
+    text/模板字段按类型落盘(ScreenArea.to_dict 裁剪),矛盾组合的字段会无声丢失;含不传 area_type 时
+    text 与 template_id 同非空的歧义——推断为 text 型,template_id 被裁。"""
+    from one_dragon.base.screen.screen_info import ScreenInfo
+
+    screen = ScreenInfo({'screen_id': 'menu', 'screen_name': '菜单'})
+    ctx = MagicMock()
+    ctx.ready_for_application = True
+    ctx.screen_loader.screen_info_list = [screen]
+    ctx.screen_loader.get_screen.return_value = screen
+    backend = ZzzBackendContext(ctx)
+
+    with pytest.raises(ScreenInfoError) as exc_info:
+        backend.upsert_screen_area('菜单', '标题', [1, 1, 2, 2], area_type=area_type, **extra_kwargs)
+
+    assert msg_fragment in str(exc_info.value)
+    ctx.screen_loader.save_screen.assert_not_called()
+    assert screen.area_list == []
+
+
+def test_upsert_screen_area_allows_explicit_none_pure_positioning() -> None:
+    """upsert_screen_area:显式 area_type='none' 纯定位区域(无 text/template_id)→ 成功落档,类型保持 none。"""
+    from one_dragon.base.screen.screen_info import ScreenInfo
+    from zzz_od.backend.schemas import AreaMutationResult
+
+    screen = ScreenInfo({'screen_id': 'menu', 'screen_name': '菜单'})
+    ctx = MagicMock()
+    ctx.ready_for_application = True
+    ctx.screen_loader.screen_info_list = [screen]
+    ctx.screen_loader.get_screen.return_value = screen
+    backend = ZzzBackendContext(ctx)
+
+    result = backend.upsert_screen_area('菜单', '点击点', [1, 1, 2, 2], area_type='none')
+
+    assert result == AreaMutationResult(
+        screen_name='菜单', area_name='点击点', action='inserted', area_count=1)
+    assert screen.area_list[0].area_type.value == 'none'
+    ctx.screen_loader.save_screen.assert_called_once_with(screen)
+
+
+def test_upsert_and_delete_screen_area_raise_when_ctx_not_ready() -> None:
+    """ctx 未就绪:upsert / delete_screen_area 都 raise BackendNotReadyError,不写盘。
+    初始化在画面加载之前失败时加载器为空或不完整,放行只会让报错落在「未找到」表象上
+    (类契约:除生命周期外对外方法进业务逻辑前先校验就绪)。"""
+    backend = _backend(ready=False)
+
+    with pytest.raises(BackendNotReadyError):
+        backend.upsert_screen_area('菜单', '新区域', [1, 1, 2, 2])
+    with pytest.raises(BackendNotReadyError):
+        backend.delete_screen_area('菜单', '旧区域')
+    backend.ctx.screen_loader.save_screen.assert_not_called()

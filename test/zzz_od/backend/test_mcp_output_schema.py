@@ -9,6 +9,9 @@
    ``RunFinishOut`` 分支;
 3. 异步工具(run 家族 + config 六件)用 ``asyncio.run`` 调。
 
+另锁 ``create_screen`` / ``goto_screen`` 的入参转发(工具层 → backend):用例表里传非默认值,冒烟循环后用
+``assert_called_once_with`` 断言 backend 收到的实参。
+
 线上载荷取 SDK 的真实转换(``Tool.fn_metadata.convert_result`` → ``structured_content``):mcp 2.0.0
 实测,原子注解(``str`` / ``bool`` / ``list``)与 union 注解的 outputSchema 是 wrapped
 ``{"result": …}`` 形态,由 SDK 按 ``fn_metadata.wrap_output`` 自动包;BaseModel 注解直出不包。
@@ -50,7 +53,10 @@ from zzz_od.backend.schemas import (
     RunStartOut,
     RunStatusResult,
     RunStopResult,
+    ScreenAreaDetail,
     ScreenCreateResult,
+    ScreenDeleteResult,
+    ScreenDetailResult,
     WindowStatus,
 )
 
@@ -63,9 +69,12 @@ _CASES: list[tuple[str, dict[str, Any], type[BaseModel] | None]] = [
     ('analyze_screen', {'save_image': False}, None),
     ('upsert_screen_area', {'screen_name': '菜单', 'area_name': '标题', 'pc_rect': [1, 1, 2, 2]}, None),
     ('delete_screen_area', {'screen_name': '菜单', 'area_name': '标题'}, None),
-    ('create_screen', {'screen_id': 'zzz_smoke_screen', 'screen_name': '冒烟测试画面'}, None),
+    ('delete_screen', {'screen_name': '邮件'}, None),
+    ('create_screen', {'screen_id': 'zzz_smoke_screen', 'screen_name': '冒烟测试画面',
+                       'app_id': 'lost_void', 'pc_alt': True}, None),
     ('list_screen_names', {}, None),
-    ('goto_screen', {'target_screen_name': '邮件'}, None),
+    ('get_screen_detail', {'screen_name': '菜单'}, None),
+    ('goto_screen', {'target_screen_name': '邮件', 'max_steps': 5}, None),
     ('close_game', {}, None),
     ('click_game', {'x': 1, 'y': 2}, None),
     ('key_tap', {'key': 'esc'}, None),
@@ -120,9 +129,18 @@ def _mock_backend() -> MagicMock:
         screen_name='菜单', area_name='标题', action='inserted', area_count=5)
     b.delete_screen_area.return_value = AreaMutationResult(
         screen_name='菜单', area_name='标题', action='deleted', area_count=4)
+    b.delete_screen.return_value = ScreenDeleteResult(
+        screen_id='email', screen_name='邮件', removed_area_count=4)
     b.create_screen.return_value = ScreenCreateResult(
         screen_id='zzz_smoke_screen', screen_name='冒烟测试画面')
     b.list_screen_names.return_value = ['主界面', '菜单', '邮件']
+    b.get_screen_detail.return_value = ScreenDetailResult(
+        screen_name='菜单', screen_id='menu', app_id='', pc_alt=False, area_count=1, areas=[ScreenAreaDetail(
+            area_name='按钮-邮件', area_type='none', id_mark=False, pc_rect=[100, 200, 300, 400], text='',
+            lcs_percent=0.5, template_id='', template_sub_dir='', template_match_threshold=0.7,
+            color_range=[[0, 0, 0], [255, 255, 255]], goto_list=['邮件'], gamepad_key='menu',
+        )],
+        goto_neighbors=['邮件'])
     b.goto_screen.return_value = GotoScreenResult(
         arrived=False, current_screen='主界面', steps=['主界面 --菜单按钮--> 菜单'],
         reason='路由图中无 菜单 -> 邮件 的路径(画面档 goto_list 未建档)')
@@ -219,7 +237,8 @@ def test_output_schema_matches_runtime_returns(monkeypatch) -> None:
         }],
     })
 
-    mcp = create_mcp_server(_mock_backend())
+    backend = _mock_backend()
+    mcp = create_mcp_server(backend)
     tools = mcp._tool_manager._tools
 
     # 覆盖断言:用例表的工具名集合 == outputSchema 非空的工具全集(mys 四件 -> dict 无 schema,不在集内)
@@ -246,3 +265,9 @@ def test_output_schema_matches_runtime_returns(monkeypatch) -> None:
         except Exception as e:  # noqa: BLE001 逐工具收集全部漂移后一次性报出
             drifted.append(f'{name}({kwargs}): {type(e).__name__}: {e}')
     assert not drifted, '工具返回与 outputSchema 不一致:\n' + '\n'.join(drifted)
+
+    # 入参转发(工具层 → backend):create_screen / goto_screen 在上面的循环里各被调一次,断言挂在这几次
+    # 调用上。create_screen 按 4 个位置参数转发,app_id 与 pc_alt 对调后传了 app_id 的画面会静默变成
+    # 全局画面,而画面归属建后不可改。
+    backend.create_screen.assert_called_once_with('zzz_smoke_screen', '冒烟测试画面', 'lost_void', True)
+    backend.goto_screen.assert_called_once_with('邮件', 5)
