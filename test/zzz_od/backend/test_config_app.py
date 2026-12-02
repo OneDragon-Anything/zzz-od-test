@@ -208,14 +208,14 @@ def test_add_standalone_app_rejects_internal_app() -> None:
     )
     tool = make_add_config_item(backend)
 
-    result = asyncio.run(tool(
-        'standalone_app',
-        'app_list',
-        {'app_id': 'internal_app'},
-    ))
+    # 终态错误通道:校验失败抛 ConfigError,不再返回 {'ok': False} 字典
+    with pytest.raises(ConfigError, match='只能通过固定入口运行'):
+        asyncio.run(tool(
+            'standalone_app',
+            'app_list',
+            {'app_id': 'internal_app'},
+        ))
 
-    assert result['ok'] is False
-    assert '只能通过固定入口运行' in result['error']
     assert config.app_list == ['coffee']
 
 
@@ -539,14 +539,14 @@ def test_set_active_standalone_app_rejects_internal_app() -> None:
     config.save = MagicMock()
     tool = make_set_config(backend)
 
-    result = asyncio.run(tool(
-        'standalone_app',
-        'active_app_id',
-        'internal_app',
-    ))
+    # 终态错误通道:校验失败抛 ConfigError,不再返回 {'ok': False} 字典
+    with pytest.raises(ConfigError, match='只能通过固定入口运行'):
+        asyncio.run(tool(
+            'standalone_app',
+            'active_app_id',
+            'internal_app',
+        ))
 
-    assert result['ok'] is False
-    assert '只能通过固定入口运行' in result['error']
     config.update.assert_not_called()
     config.save.assert_not_called()
 
@@ -578,7 +578,9 @@ def test_set_config_bool_field_coerces_string():
 
 def test_set_config_non_bool_field_keeps_string():
     """非 bool 型字段不做布尔矫正:str 型的 active_app_id 传 'false',原样按字符串写入。"""
-    backend, config = _make_standalone_app_backend()
+    # 'false' 要在 registered_apps 里:终态口径对 active_app_id 还有「只能通过固定入口运行」
+    # 可用性校验,不在注册表会先被拒,轮不到非布尔矫正的行为断言
+    backend, config = _make_standalone_app_backend(registered_apps={'coffee', 'false'})
     config.app_list = ['coffee', 'false']  # 被设置的 app 要在 app_list 里才写得进去
     config.data = {}
     config.update = MagicMock()
