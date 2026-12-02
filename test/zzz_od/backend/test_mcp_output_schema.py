@@ -9,7 +9,7 @@
    ``RunFinishOut`` 分支;``describe_operation_flow`` 按完整 op_id / 短名各调一次,分别校验
    ``FlowOut`` / ``AmbiguousCandidatesOut`` 分支;每个 union 工具该有哪两个分支,由用例里的期望表
    逐工具核对;
-3. 异步工具(run 家族 + config 六件)用 ``asyncio.run`` 调。
+3. 异步工具(run 家族 + config 七件)用 ``asyncio.run`` 调。
 
 另锁 ``create_screen`` / ``goto_screen`` 的入参转发(工具层 → backend):用例表里传非默认值,冒烟循环后用
 ``assert_called_once_with`` 断言 backend 收到的实参。
@@ -35,6 +35,7 @@ from pydantic import BaseModel
 from one_dragon.base.config.config_item import ConfigItem
 from one_dragon.base.operation.operation_base import OperationResult
 from one_dragon.base.screen.screen_match import AreaMatchDetail, AreaType, ScreenMatch
+from zzz_od.application.charge_plan.charge_plan_config import ChargePlanItem
 from zzz_od.backend import operation_flow, operation_registry
 from zzz_od.backend.mcp import app as app_mod
 from zzz_od.backend.mcp.app import create_mcp_server
@@ -100,6 +101,10 @@ _CASES: list[tuple[str, dict[str, Any], type[BaseModel] | None]] = [
         'mission_name': '调查专项', 'plan_times': 1,
     }}, None),
     ('delete_config_item', {'app_id': 'standalone_app', 'list_field': 'app_list', 'item_id': 'coffee'}, None),
+    ('update_config_item', {'app_id': 'charge_plan', 'list_field': 'plan_list', 'item_id': 'plan-smoke', 'item_dict': {
+        'category_name': '实战模拟室', 'mission_type_name': '基础材料',
+        'mission_name': '调查专项', 'plan_times': 2,
+    }}, None),
     ('get_config', {'app_id': 'standalone_app'}, None),
     ('set_config', {'app_id': 'charge_plan', 'key': 'loop', 'value': False}, None),
     ('describe_config', {'app_id': 'charge_plan'}, None),
@@ -201,8 +206,14 @@ def _mock_backend() -> MagicMock:
     ctx = b.ctx
     ctx.current_instance_idx = 1
     charge_cfg = MagicMock()
-    charge_cfg.plan_list = []
-    charge_cfg.add_plan.side_effect = charge_cfg.plan_list.append  # 对齐真实 add_plan:追加进 plan_list
+    # 先放一条既有计划(update_config_item 按它的 plan_id 定位);
+    # add_plan / update_plan 对齐真实领域方法:追加进 plan_list / 原位替换
+    charge_cfg.plan_list = [ChargePlanItem(
+        category_name='实战模拟室', mission_type_name='基础材料',
+        mission_name='调查专项', plan_id='plan-smoke',
+    )]
+    charge_cfg.update_plan.side_effect = lambda idx, plan: charge_cfg.plan_list.__setitem__(idx, plan)
+    charge_cfg.add_plan.side_effect = charge_cfg.plan_list.append
     charge_cfg._RO_FIELDS = set()
     charge_cfg.loop = True  # describe_config 的 set_fields 逐字段读当前值,要给 JSON 原生值
     charge_cfg.restore_charge = '不使用'

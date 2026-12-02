@@ -57,6 +57,7 @@ _KNOWN_SCREENS = ['邮件', '主界面', '战斗', '菜单', '设置', '商店',
 _CONFIG_TOOLS = [
     ('add_config_item', {'list_field': 'plan_list', 'item_dict': {}}),
     ('delete_config_item', {'list_field': 'plan_list', 'item_id': 'x'}),
+    ('update_config_item', {'list_field': 'plan_list', 'item_id': 'x', 'item_dict': {}}),
     ('get_config', {}),
     ('set_config', {'key': 'loop', 'value': True}),
     ('describe_config', {}),

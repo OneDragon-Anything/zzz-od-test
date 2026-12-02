@@ -1,4 +1,4 @@
-"""MCP config 六件套(add/delete/get/set)最小闭环单测:验校验前置(拒非法)+ 合法调领域方法。
+"""MCP config 工具族(add/delete/update/get/set)最小闭环单测:验校验前置(拒非法)+ 合法调领域方法。
 
 mock backend/ctx/compendium_service/config,不触真实游戏/配置。
 
@@ -13,14 +13,24 @@ from unittest.mock import MagicMock
 import pytest
 
 from one_dragon.base.config.config_item import ConfigItem
+from zzz_od.application.charge_plan.charge_plan_config import ChargePlanItem
 from zzz_od.backend.mcp.config_app import (
     ConfigError,
     make_add_config_item,
     make_delete_config_item,
     make_get_config,
     make_set_config,
+    make_update_config_item,
 )
 from zzz_od.backend.schemas import ConfigReadOut
+
+
+def _plan(plan_id: str, **kwargs) -> ChargePlanItem:
+    """造一条合法的体力计划项(基础材料),``plan_id`` 由用例指定。"""
+    return ChargePlanItem(
+        category_name='实战模拟室', mission_type_name='基础材料',
+        mission_name='调查专项', plan_id=plan_id, **kwargs,
+    )
 
 
 def _make_backend(
@@ -262,6 +272,168 @@ def test_delete_group():
     assert config.remove_app.called
 
 
+# === update(按 plan_id 原位替换;体力计划 / 恶名狩猎两条路由共用同一个路由回调) ===
+
+_CHARGE_PLAN_ITEM_DICT = {
+    'category_name': '实战模拟室', 'mission_type_name': '基础材料',
+    'mission_name': '调查专项', 'plan_times': 3,
+}
+
+
+@pytest.mark.parametrize(
+    ('app_id', 'make_backend', 'item_dict'), [
+        ('charge_plan', _make_backend, _CHARGE_PLAN_ITEM_DICT),
+        ('notorious_hunt', _make_notorious_hunt_backend,
+         {'category_name': '恶名狩猎', 'mission_type_name': '猎血清道夫', 'plan_times': 3}),
+    ],
+    ids=['charge_plan', 'notorious_hunt'],
+)
+def test_update_config_item_replaces_in_place(app_id, make_backend, item_dict):
+    """按 plan_id 原位替换:列表顺序不变(不追加队尾)、plan_id 沿用原值、确认文案带 id。"""
+    backend, config = make_backend()
+    config.plan_list = [_plan('plan-a', plan_times=1), _plan('plan-b')]
+    config.update_plan.side_effect = lambda idx, plan: config.plan_list.__setitem__(idx, plan)
+
+    tool = make_update_config_item(backend)
+    result = asyncio.run(tool(app_id, 'plan_list', 'plan-a', item_dict))
+
+    assert result == f'已更新 {app_id}/plan_list 项 id=plan-a'
+    # 首位还是 plan-a 且已换成新内容:原位替换,没有被挪到队尾,也没有换身份
+    assert [p.plan_id for p in config.plan_list] == ['plan-a', 'plan-b']
+    assert config.plan_list[0].plan_times == 3
+    config.add_plan.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ('item_id', 'item_dict', 'match'), [
+        # 项不存在:路由回调返回 False,工具层报未找到
+        ('no-such-plan', _CHARGE_PLAN_ITEM_DICT, '未找到 id=no-such-plan'),
+        # 副本不合法:写入前校验拦下
+        ('plan-a', {**_CHARGE_PLAN_ITEM_DICT, 'mission_type_name': '不存在的类型'}, 'mission_type'),
+        # item_dict 带了另一项的 plan_id:手里的条目内容不是要改的那条,拒绝
+        ('plan-a', {**_CHARGE_PLAN_ITEM_DICT, 'plan_id': 'plan-b'}, '不一致'),
+    ],
+    ids=['not_found', 'illegal_mission_type', 'plan_id_mismatch'],
+)
+def test_update_config_item_rejects_before_write(item_id, item_dict, match):
+    """找不到项 / 条目不合法 / 标识不一致 → raise ConfigError,拒绝即不写。"""
+    backend, config = _make_backend()
+    config.plan_list = [_plan('plan-a'), _plan('plan-b')]
+    tool = make_update_config_item(backend)
+
+    with pytest.raises(ConfigError, match=match):
+        asyncio.run(tool('charge_plan', 'plan_list', item_id, item_dict))
+
+    config.update_plan.assert_not_called()
+
+
+def test_update_config_item_unsupported_route_rejected():
+    """未开放 update 的路由(standalone_app 的 supported_ops 无 update)→ raise ConfigError。"""
+    backend, _ = _make_standalone_app_backend()
+    tool = make_update_config_item(backend)
+    with pytest.raises(ConfigError, match='standalone_app 不支持 update'):
+        asyncio.run(tool('standalone_app', 'app_list', 'coffee', {'app_id': 'coffee'}))
+
+
+# === add 的 idx(插入位置;体力计划 / 恶名狩猎共用同一个路由回调,这里只走 charge_plan) ===
+
+def test_add_config_item_idx_controls_insert_position():
+    """idx 指定插入位置:新项落在该下标、原位项起整体后移;省略 idx(或 idx 等于当前列表长度)追加队尾;
+    确认文案的 id 是新项自己的。"""
+    backend, config = _make_backend()
+    config.plan_list = [_plan('plan-a'), _plan('plan-b')]
+    config.add_plan.side_effect = config.plan_list.append  # 对齐真实 add_plan(追加进 plan_list)
+    tool = make_add_config_item(backend)
+
+    head = asyncio.run(tool('charge_plan', 'plan_list', _CHARGE_PLAN_ITEM_DICT, idx=0))
+    mid = asyncio.run(tool('charge_plan', 'plan_list', _CHARGE_PLAN_ITEM_DICT, idx=1))
+    tail = asyncio.run(tool('charge_plan', 'plan_list', _CHARGE_PLAN_ITEM_DICT))
+    # 前三步后列表长度 5:idx 等于长度是合法域的上边界,落在队尾
+    tail_by_len = asyncio.run(tool('charge_plan', 'plan_list', _CHARGE_PLAN_ITEM_DICT, idx=5))
+
+    def reported_id(result: str) -> str:
+        return result.split('标识 id=')[1].split('(')[0]
+
+    # 插头的在 0、插中间的在 1,既有两条保持先后、被整体顶到后面;省略 idx 的和 idx 等于长度的都在队尾
+    assert [p.plan_id for p in config.plan_list] == [
+        reported_id(head), reported_id(mid), 'plan-a', 'plan-b', reported_id(tail), reported_id(tail_by_len),
+    ]
+    assert len({p.plan_id for p in config.plan_list}) == 6  # 四条新项各自独立
+    config.add_plan.assert_called_once()  # 只有省略 idx 的那次走追加队尾的领域方法
+    assert config.save.call_count == 3  # 指定位置的插入直接改 plan_list,靠 save 落盘
+
+
+@pytest.mark.parametrize(
+    ('idx', 'exc_type', 'match'), [
+        (-1, ConfigError, 'idx 应为非负下标'),  # 负数:工具层拒绝
+        (3, ValueError, 'idx 越界:合法 0~2'),  # 超过列表长度:路由回调拒绝(长度 2,合法到 2)
+    ],
+    ids=['negative', 'beyond_length'],
+)
+def test_add_config_item_idx_out_of_range_rejected(idx, exc_type, match):
+    """负数 / 超过列表长度 → 拒绝,列表不变、不落盘。
+
+    上界越界来自路由回调抛的 ValueError,工具层不兜底、原样透传。
+    """
+    backend, config = _make_backend()
+    config.plan_list = [_plan('plan-a'), _plan('plan-b')]
+    tool = make_add_config_item(backend)
+
+    with pytest.raises(exc_type, match=match):
+        asyncio.run(tool('charge_plan', 'plan_list', _CHARGE_PLAN_ITEM_DICT, idx=idx))
+
+    assert [p.plan_id for p in config.plan_list] == ['plan-a', 'plan-b']
+    config.add_plan.assert_not_called()
+    config.save.assert_not_called()
+
+
+def test_add_standalone_app_idx():
+    """standalone_app 的 idx:指定位置插入;超出列表长度不报错、落到尾部(与计划列表的越界报错不同)。"""
+    backend, config = _make_standalone_app_backend()  # app_list = ['coffee']
+    tool = make_add_config_item(backend)
+
+    asyncio.run(tool('standalone_app', 'app_list', {'app_id': 'charge_plan'}, idx=0))
+    assert config.app_list == ['charge_plan', 'coffee']
+
+    asyncio.run(tool('standalone_app', 'app_list', {'app_id': 'coffee'}, idx=99))
+    assert config.app_list == ['charge_plan', 'coffee', 'coffee']
+
+
+# === 次数范围校验(写入前;add / update 共用同一条 validate) ===
+
+@pytest.mark.parametrize(
+    ('app_id', 'make_backend', 'item_dict'), [
+        ('charge_plan', _make_backend, _CHARGE_PLAN_ITEM_DICT),
+        ('notorious_hunt', _make_notorious_hunt_backend,
+         {'category_name': '恶名狩猎', 'mission_type_name': '猎血清道夫'}),
+    ],
+    ids=['charge_plan', 'notorious_hunt'],
+)
+def test_add_config_item_rejects_out_of_range_times(app_id, make_backend, item_dict):
+    """计划次数为负 / 已完成次数为负或超过计划次数 / 次数不是整数 → raise ConfigError(文案点名出错字段),拒绝即不写;
+    边界值放行:计划 0 次(= 该项不排产)、已完成次数等于计划次数。"""
+    backend, config = make_backend()
+    config.add_plan.side_effect = config.plan_list.append
+    tool = make_add_config_item(backend)
+
+    for bad, match in (
+        ({**item_dict, 'plan_times': -1}, 'plan_times 不能为负'),
+        ({**item_dict, 'plan_times': 2, 'run_times': -1}, 'run_times 须在 0~plan_times 内'),
+        ({**item_dict, 'plan_times': 2, 'run_times': 3}, 'run_times 须在 0~plan_times 内'),
+        ({**item_dict, 'plan_times': '2'}, "plan_times 须为整数,实际 '2'"),
+    ):
+        with pytest.raises(ConfigError, match=match):
+            asyncio.run(tool(app_id, 'plan_list', bad))
+    assert not config.add_plan.called
+
+    for legal in (
+        {**item_dict, 'plan_times': 0, 'run_times': 0},
+        {**item_dict, 'plan_times': 2, 'run_times': 2},
+    ):
+        asyncio.run(tool(app_id, 'plan_list', legal))
+    assert [(p.plan_times, p.run_times) for p in config.plan_list] == [(0, 0), (2, 2)]
+
+
 # === get/set 测试(per config) ===
 
 def test_get_config_charge_plan():
@@ -377,6 +549,48 @@ def test_set_active_standalone_app_rejects_internal_app() -> None:
     assert '只能通过固定入口运行' in result['error']
     config.update.assert_not_called()
     config.save.assert_not_called()
+
+
+def test_set_config_bool_field_coerces_string():
+    """bool 型字段传字符串 'true'/'false'(忽略大小写与首尾空白)→ 写入前矫正成真布尔,确认文案回的是矫正后的值;
+    其余字符串报错不写。
+
+    写入值的断言用 ``is``:``False == 0`` 成立,光比相等挡不住「矫正成了 0/1」这种假矫正。
+    """
+    backend, config = _make_backend()
+    config.data = {}
+    config._RO_FIELDS = {'run_times', 'plan_id'}
+    config.update = MagicMock()
+    config.save = MagicMock()
+    tool = make_set_config(backend)
+
+    assert asyncio.run(tool('charge_plan', 'loop', 'false')) == '已设置 charge_plan.loop=False'
+    assert asyncio.run(tool('charge_plan', 'double_reward', ' True ')) == '已设置 charge_plan.double_reward=True'
+
+    written = [c.args for c in config.update.call_args_list]
+    assert written[0][0] == 'loop' and written[0][1] is False
+    assert written[1][0] == 'double_reward' and written[1][1] is True
+
+    with pytest.raises(ConfigError, match="'yes' 不是合法布尔"):
+        asyncio.run(tool('charge_plan', 'loop', 'yes'))
+    assert config.update.call_count == 2  # 拒绝即不写
+
+
+def test_set_config_non_bool_field_keeps_string():
+    """非 bool 型字段不做布尔矫正:str 型的 active_app_id 传 'false',原样按字符串写入。"""
+    backend, config = _make_standalone_app_backend()
+    config.app_list = ['coffee', 'false']  # 被设置的 app 要在 app_list 里才写得进去
+    config.data = {}
+    config.update = MagicMock()
+    config.save = MagicMock()
+    tool = make_set_config(backend)
+
+    result = asyncio.run(tool('standalone_app', 'active_app_id', 'false'))
+
+    assert result == '已设置 standalone_app.active_app_id=false'
+    key, written = config.update.call_args.args
+    assert (key, written) == ('active_app_id', 'false')
+    assert type(written) is str  # 没被矫正成 bool
 
 
 def test_get_config_group():
