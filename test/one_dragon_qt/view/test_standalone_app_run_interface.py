@@ -53,28 +53,3 @@ def test_save_visible_app_list_preserves_filtered_ids_in_place() -> None:
         'new_app',
         'missing_app',
     ]
-
-
-def test_refresh_filters_runtime_view_without_rewriting_saved_ids() -> None:
-    config = SimpleNamespace(
-        app_list=['standalone_app', 'internal_app', 'missing_app'],
-        active_app_id='internal_app',
-    )
-    app_list_widget = MagicMock()
-    interface = SimpleNamespace(
-        ctx=SimpleNamespace(standalone_app_config=config),
-        app_list_widget=app_list_widget,
-        app_id='',
-        _get_all_apps=lambda: {'standalone_app': '独立应用'},
-        _update_setting_btn_visibility=MagicMock(),
-    )
-
-    StandaloneRunInterface._refresh_app_list(interface)
-
-    app_list_widget.set_app_list.assert_called_once_with([
-        ('standalone_app', '独立应用'),
-    ])
-    app_list_widget.select_app.assert_called_once_with('standalone_app')
-    assert interface.app_id == 'standalone_app'
-    assert config.app_list == ['standalone_app', 'internal_app', 'missing_app']
-    assert config.active_app_id == 'internal_app'

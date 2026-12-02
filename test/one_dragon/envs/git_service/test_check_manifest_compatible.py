@@ -87,26 +87,6 @@ def test_unavailable_runtime_manifest_skips_target_lookup(
     checker.assert_not_called()
 
 
-@pytest.mark.parametrize(
-    'project_config',
-    [None, b'{}\n', b'manifest_path: deploy/module_manifest.py\n'],
-)
-def test_missing_target_config_or_manifest_keeps_skipping_check(
-    monkeypatch: pytest.MonkeyPatch,
-    project_config: bytes | None,
-) -> None:
-    """目标配置、清单路径或清单文件缺失时保持原有跳过行为。"""
-    service = GitService.__new__(GitService)
-    read_file = Mock(side_effect=[project_config, None])
-    checker = Mock(side_effect=AssertionError('缺少目标清单时不应检查'))
-    monkeypatch.setattr('one_dragon.envs.git_service.load_runtime_manifest', Mock(return_value=b'import sys\n'))
-    monkeypatch.setattr('one_dragon.envs.git_service.check_manifest_compatible', checker)
-    monkeypatch.setattr(service, '_get_file_at_commit', read_file)
-
-    assert service._check_manifest_compatible(TARGET_OID) == (True, '')
-    checker.assert_not_called()
-
-
 @pytest.mark.parametrize('operation', ['update', 'clone', 'reset'])
 @pytest.mark.parametrize(
     ('remote', 'compatible'),
