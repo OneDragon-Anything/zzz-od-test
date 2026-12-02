@@ -1,0 +1,2262 @@
+{
+  "_source": "2026-11-26 实测 avatar/info data 载荷加工（单 id 请求，need_wiki=true）：抽 3 形态代表——蕾米埃尔（新角：潜能0/影画0/无驱动盘/流明）、苍角（A级满潜能6/双套装驱动盘/影画0）、零号·安比（老卡影画6/潜能0）；词典四本（avatar/equip/weapon/strategy_wiki）取首角色条目示意，原始结构未改。",
+  "avatar_list": [
+    {
+      "id": 1581,
+      "level": 60,
+      "name_mi18n": "蕾米埃尔",
+      "full_name_mi18n": "蕾米埃尔·丹",
+      "element_type": 300,
+      "camp_name_mi18n": "达识结社",
+      "avatar_profession": 3,
+      "rarity": "S",
+      "group_icon_path": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/bd82698cd8fd75e73c86b9a95c8b684e.png",
+      "hollow_icon_path": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/c0caa8c15fc2e73d2d190fe627caa25e.png",
+      "equip": [],
+      "weapon": {
+        "id": 14158,
+        "level": 60,
+        "name": "空羽复归之诗",
+        "star": 1,
+        "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/0a06c2b3af6562c0fd91198f20120a11.png",
+        "rarity": "S",
+        "properties": [
+          {
+            "property_name": "攻击力",
+            "property_id": 12102,
+            "base": "36%",
+            "level": 0,
+            "valid": false,
+            "system_id": 0,
+            "add": 0
+          }
+        ],
+        "main_properties": [
+          {
+            "property_name": "基础攻击力",
+            "property_id": 12101,
+            "base": "743",
+            "level": 0,
+            "valid": false,
+            "system_id": 0,
+            "add": 0
+          }
+        ],
+        "talent_title": "失乐园",
+        "talent_content": "异常精通提升<color=#2BAD00>96</color>点；装备者触发<color=#FFA9DD>[异化]</color>反应时，自身获得属性异常伤害提升<color=#2BAD00>20%</color>的效果，并为全队角色施加造成的伤害提升<color=#2BAD00>30%</color>效果，效果均持续30秒，重复触发时刷新持续时间。",
+        "profession": 3
+      },
+      "properties": [
+        {
+          "property_name": "生命值",
+          "property_id": 1,
+          "base": "",
+          "add": "",
+          "final": "7482"
+        },
+        {
+          "property_name": "攻击力",
+          "property_id": 2,
+          "base": "1541",
+          "add": "554",
+          "final": "2095"
+        },
+        {
+          "property_name": "防御力",
+          "property_id": 3,
+          "base": "",
+          "add": "",
+          "final": "600"
+        },
+        {
+          "property_name": "冲击力",
+          "property_id": 4,
+          "base": "",
+          "add": "",
+          "final": "83"
+        },
+        {
+          "property_name": "暴击率",
+          "property_id": 5,
+          "base": "",
+          "add": "",
+          "final": "5.0%"
+        },
+        {
+          "property_name": "暴击伤害",
+          "property_id": 6,
+          "base": "",
+          "add": "",
+          "final": "50.0%"
+        },
+        {
+          "property_name": "异常掌控",
+          "property_id": 7,
+          "base": "",
+          "add": "",
+          "final": "115"
+        },
+        {
+          "property_name": "异常精通",
+          "property_id": 8,
+          "base": "",
+          "add": "",
+          "final": "152"
+        },
+        {
+          "property_name": "穿透率",
+          "property_id": 9,
+          "base": "",
+          "add": "",
+          "final": "0.0%"
+        },
+        {
+          "property_name": "能量自动回复",
+          "property_id": 11,
+          "base": "",
+          "add": "",
+          "final": "1.20"
+        },
+        {
+          "property_name": "穿透值",
+          "property_id": 232,
+          "base": "",
+          "add": "",
+          "final": "0"
+        }
+      ],
+      "skills": [
+        {
+          "level": 1,
+          "skill_type": 0,
+          "items": [
+            {
+              "title": "普通攻击：蹁跹",
+              "text": "点按 <IconMap:Icon_Normal> 发动：\\n向前方进行至多四段攻击，造成<color=#FFA9DD>流明属性伤害</color>；\\n若普攻命中目标，招式结束后可为自身回复<span style=\"color: #fff\">[浮晖]</span></Term>；\\n第四段普攻结束后可为命中的敌人施加1个<color=#FFA9DD>[流明积蓄点]</color>。",
+              "awaken": false
+            },
+            {
+              "title": "普通攻击：独舞",
+              "text": "长按 <IconMap:Icon_Normal> 发动：\\n向前方进行范围斩击，造成<color=#FFA9DD>流明属性伤害</color>；\\n若命中目标，招式结束后可为自身回复<color=#FFFFFF>[浮晖]</color>。",
+              "awaken": false
+            },
+            {
+              "title": "普通攻击：垂虹",
+              "text": "当蕾米埃尔身上储存有<span style=\"color: #fff\">[虚曜]</span></Term>时，长按 <IconMap:Icon_Normal> 发动：\\n向前方发动大范围强力攻击，造成<color=#FFA9DD>流明属性伤害</color>；\\n招式结束后可为自身回复大量<color=#FFFFFF>[浮晖]</color>；\\n若命中目标，招式结束后可触发<span style=\"color: #fff\">[耀变]</span></Term>效果，倍率为<color=#2BAD00>105%</color>；\\n发动后会清空身上储存的所有<color=#FFFFFF>[虚曜]</color>。",
+              "awaken": false
+            },
+            {
+              "title": "普通攻击：惊鸿",
+              "text": "当蕾米埃尔身上储存有<color=#FFFFFF>[虚曜]</color>，且自身处于<color=#FFFFFF>[映曜]</color>状态时，长按 <IconMap:Icon_Normal> 发动：\\n向前方发动大范围强力攻击，造成<color=#FFA9DD>流明属性伤害</color>；\\n招式结束后可为自身回复大量<color=#FFFFFF>[浮晖]</color>；\\n若命中目标，招式结束后可触发<color=#FFFFFF>[耀变]</color>效果，倍率为<color=#2BAD00>210%</color>；\\n发动后会清空身上储存的所有<color=#FFFFFF>[虚曜]</color>。",
+              "awaken": false
+            }
+          ],
+          "awaken_state": "AwakenStateNotVisible"
+        },
+        {
+          "level": 1,
+          "skill_type": 1,
+          "items": [
+            {
+              "title": "特殊技：薄明",
+              "text": "点按 <IconMap:Icon_Special> 发动：\\n向前方发动远程攻击，造成<color=#FFA9DD>流明属性伤害</color>。",
+              "awaken": false
+            },
+            {
+              "title": "强化特殊技：曙色颂",
+              "text": "进入战场时，若自身不足60点能量则回复至60点，在勘域模式中此效果180秒内最多触发一次；\\n能量足够时，点按 <IconMap:Icon_SpecialReady> 发动：\\n向前方发动大范围攻击，造成<color=#FFA9DD>流明属性伤害</color>；\\n招式结束后为命中的敌人施加2个<color=#FFA9DD>[流明积蓄点]</color>；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            },
+            {
+              "title": "特殊技：曙色颂·转辉",
+              "text": "若蕾米埃尔处于接战状态中且<color=#FFFFFF>[浮晖]</color>达到最大值120点时，在<color=#FFFFFF>[特殊技]</color>或<color=#FFFFFF>[强化特殊技]</color>后长按 <IconMap:Icon_Special> 可进入<color=#FFFFFF>[转换姿态]</color>，在<color=#FFFFFF>[转换姿态]</color>下切换角色时，蕾米埃尔会进入<color=#FFFFFF>[相变时流]</color>状态：\\n<color=#FFFFFF>[相变时流]</color>状态下蕾米埃尔会自主行动，协助作战，其中部分攻击还可为目标施加<color=#FFA9DD>[流明积蓄点]</color>，期间<color=#FFFFFF>[浮晖]</color>会随时间消耗，当<color=#FFFFFF>[浮晖]</color>耗尽或离开接战状态时会退出<color=#FFFFFF>[相变时流]</color>状态，未退出<color=#FFFFFF>[相变时流]</color>状态前，蕾米埃尔无法通过<color=#FFFFFF>[连携技]</color>之外的方式主动换入；\\n若蕾米埃尔在一次<color=#FFFFFF>[相变时流]</color>状态下触发3次<span style=\"color: #fff\">[异化]</span></Term>反应后，或在<color=#FFFFFF>[浮晖]</color>耗尽时自身储存的<span style=\"color: #fff\">[虚曜]</span></Term>数量大于等于1时，则激活<color=#FFFFFF>[支援技：花羽轮舞]</color>，解锁普通换入并使蕾米埃尔下次普通换入时自动发动<color=#FFFFFF>[支援技：花羽轮舞]</color>；\\n进入<color=#FFFFFF>[相变时流]</color>状态时，蕾米埃尔会使全队角色造成的伤害提升<color=#2BAD00>1.5%</color>，持续60秒，重复触发时刷新持续时间；\\n若蕾米埃尔发动<color=#FFFFFF>[特殊技]</color>或<color=#FFFFFF>[强化特殊技]</color>攻击命中处于失衡状态的敌人，且<color=#FFFFFF>[浮晖]</color>达到最大值120点时，在<color=#FFFFFF>[特殊技]</color>或<color=#FFFFFF>[强化特殊技]</color>中切换角色也可进入<color=#FFFFFF>[相变时流]</color>状态；\\n若进入<color=#FFFFFF>[转换姿态]</color>后未切换角色，则蕾米埃尔发动下落攻击回到地面。",
+              "awaken": false
+            }
+          ],
+          "awaken_state": "AwakenStateNotVisible"
+        },
+        {
+          "level": 1,
+          "skill_type": 2,
+          "items": [
+            {
+              "title": "闪避：敛光",
+              "text": "点按 <IconMap:Icon_Evade> 发动：\\n快速的冲刺闪避；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            },
+            {
+              "title": "冲刺攻击：锐芒",
+              "text": "闪避时，点按 <IconMap:Icon_Normal> 发动：\\n向前方进行快速攻击，造成<color=#FFA9DD>流明属性伤害</color>。",
+              "awaken": false
+            },
+            {
+              "title": "闪避反击：对影",
+              "text": "触发<color=#FFFFFF>[极限闪避]</color>后，点按 <IconMap:Icon_Normal> 发动：\\n对目标发动强力斩击，造成<color=#FFA9DD>流明属性伤害</color>；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            }
+          ],
+          "awaken_state": "AwakenStateNotVisible"
+        },
+        {
+          "level": 1,
+          "skill_type": 3,
+          "items": [
+            {
+              "title": "连携技：交叠舞步",
+              "text": "触发<color=#FFFFFF>[连携技]</color>时，选择对应角色发动：\\n对前方发动多段大范围攻击，造成<color=#FFA9DD>流明属性伤害</color>；\\n发动时自身进入<color=#FFFFFF>[映曜]</color>状态，下次发动<color=#FFFFFF>[普通攻击：垂虹]</color>时会升级为<color=#FFFFFF>[普通攻击：惊鸿]</color>；\\n招式结束后为命中的敌人施加2个<color=#FFA9DD>[流明积蓄点]</color>；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            },
+            {
+              "title": "终结技：缭乱终幕",
+              "text": "喧响等级达到<color=#FFFFFF>[极]</color>时，点按 <IconMap:Icon_UltimateReady> 发动：\\n向前方进行大范围攻击，造成<color=#FFA9DD>流明属性伤害</color>；\\n若命中目标，招式结束后可触发<span style=\"color: #fff\">[耀变]</span></Term>效果，倍率为<color=#2BAD00>220.5%</color>；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            }
+          ],
+          "awaken_state": "AwakenStateNotVisible"
+        },
+        {
+          "level": 5,
+          "skill_type": 5,
+          "items": [
+            {
+              "title": "核心被动：时序=万色滞行",
+              "text": "蕾米埃尔的<color=#FFA9DD>[异化系数]</color>为自身异常精通的0.02%，且当队伍中<color=#FFFFFF>[异常]</color>角色数量为3时，<color=#FFA9DD>[异化系数]</color>额外提升10%；\\n蕾米埃尔通过队友触发<span style=\"color: #fff\">[异化]</span></Term>反应时，会根据此次属性异常效果在受到<color=#FFA9DD>[异化]</color>加强后的<span style=\"color: #fff\">[异常效果强度]</span></Term>生成<color=#FFFFFF>[虚曜]</color>，最多可储存最新生成的3个<color=#FFFFFF>[虚曜]</color>；\\n若<color=#FFFFFF>[支援技：花羽轮舞]</color>/<color=#FFFFFF>[终结技：缭乱终幕]</color>/<color=#FFFFFF>[普通攻击：垂虹]</color>/<color=#FFFFFF>[普通攻击：惊鸿]</color>命中目标，在招式结束后可触发<color=#FFFFFF>[耀变]</color>效果：\\n基于已储存的所有<color=#FFFFFF>[虚曜]</color>中的<color=#FFFFFF>[异常效果强度]</color>，对敌人造成招式对应倍率的属性异常伤害，并根据自身异常精通的<color=#2BAD00>0.16%</color>提升此伤害倍率；\\n蕾米埃尔在进入<span style=\"color: #fff\">[相变时流]</span></Term>状态时或发动<color=#FFFFFF>[普通攻击：垂虹]</color>或<color=#FFFFFF>[普通攻击：惊鸿]</color>后，会清空身上储存的所有<color=#FFFFFF>[虚曜]</color>。",
+              "awaken": false
+            },
+            {
+              "title": "额外能力：芳菲之邀",
+              "text": "队伍中存在其他<color=#FFFFFF>[异常]</color>角色或同阵营角色时触发：\\n当队伍中<color=#FFFFFF>[异常]</color>角色数量为1/2/3时，进入战场时为全队角色提升等同于蕾米埃尔初始攻击力6%/12%/40%的攻击力，提升上限不超过1600点，蕾米埃尔在<span style=\"color: #fff\">[相变时流]</span></Term>状态下造成的失衡值提升6%/12%/35%；\\n蕾米埃尔为敌人施加<color=#FFA9DD>[流明积蓄点]</color>时会同时附加<color=#FFFFFF>[幻色]</color>效果：全队角色攻击<color=#FFFFFF>[幻色]</color>效果下的敌人时，异常积蓄效率提升15%，敌人身上无<color=#FFA9DD>[流明积蓄点]</color>时<color=#FFFFFF>[幻色]</color>效果消失，<color=#FFFFFF>[幻色]</color>效果消失后该异常积蓄效率提升效果会额外持续8秒。",
+              "awaken": false
+            }
+          ],
+          "awaken_state": "AwakenStateNotVisible"
+        },
+        {
+          "level": 1,
+          "skill_type": 6,
+          "items": [
+            {
+              "title": "快速支援：片羽新生",
+              "text": "当前操作中的角色被击飞时，点按 <IconMap:Icon_Switch> 发动：\\n对目标发动斩击，造成<color=#FFA9DD>流明属性伤害</color>；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            },
+            {
+              "title": "招架支援：浮光掠影",
+              "text": "前场角色即将被攻击时，点按 <IconMap:Icon_Switch> 发动：\\n招架敌人的攻击，累积大量失衡值；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            },
+            {
+              "title": "支援突击：眠醒残明",
+              "text": "发动<color=#FFFFFF>[招架支援]</color>后，点按 <IconMap:Icon_Normal> 发动：\\n对目标发动连续斩击，造成<color=#FFA9DD>流明属性伤害</color>；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            },
+            {
+              "title": "支援技：花羽轮舞",
+              "text": "入场并发动大范围攻击，造成<color=#FFA9DD>流明属性伤害</color>；\\n发动时消耗40点<span style=\"color: #fff\">[浮晖]</span></Term>，若发动时自身剩余<color=#FFFFFF>[浮晖]</color>小于等于90点，则本次<color=#FFFFFF>[支援技：花羽轮舞]</color>不再消耗<color=#FFFFFF>[浮晖]</color>，并且自身进入<color=#FFFFFF>[映曜]</color>状态，下次发动<color=#FFFFFF>[普通攻击：垂虹]</color>时会升级为<color=#FFFFFF>[普通攻击：惊鸿]</color>；\\n招式命中处于失衡状态的敌人时，敌人的失衡持续时间提升3秒，同一敌人在一次失衡状态下最多受到一次此效果，失衡持续时间提升效果与同类效果不可叠加；\\n若命中目标，招式结束后可触发<span style=\"color: #fff\">[耀变]</span></Term>效果，倍率为<color=#2BAD00>210%</color>；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            }
+          ],
+          "awaken_state": "AwakenStateNotVisible"
+        }
+      ],
+      "rank": 0,
+      "ranks": [
+        {
+          "id": 1,
+          "name": "青涩誓言",
+          "desc": "进入战场时，蕾米埃尔获得3个特殊<span style=\"color: #fff\">[虚曜]</span></Term>，在勘域模式中此效果180秒内最多触发一次；\\n蕾米埃尔触发<span style=\"color: #fff\">[耀变]</span></Term>效果造成伤害时，无视目标50%的全属性伤害抗性；\\n发动<color=#FFFFFF>[支援技：花羽轮舞]</color>时，获得200点喧响值，18秒内最多触发1次此效果；\\n蕾米埃尔处于<span style=\"color: #fff\">[相变时流]</span></Term>状态下时，队伍中其他角色造成的属性异常伤害提升10%。",
+          "pos": 1,
+          "is_unlocked": false
+        },
+        {
+          "id": 2,
+          "name": "倾落喧嚣",
+          "desc": "蕾米埃尔的<color=#FFA9DD>[异化系数]</color>提升20%；\\n队伍中<color=#FFFFFF>[异常]</color>角色对<color=#FFFFFF>[幻色]</color>效果下的敌人造成属性异常伤害时，无视目标15%的防御力，<color=#FFFFFF>[幻色]</color>效果消失后该效果会额外持续8秒；\\n蕾米埃尔在<span style=\"color: #fff\">[相变时流]</span></Term>状态下自主发动攻击为敌人施加<color=#FFA9DD>[流明积蓄点]</color>的频率提升。",
+          "pos": 2,
+          "is_unlocked": false
+        },
+        {
+          "id": 3,
+          "name": "时间分岔的花园",
+          "desc": "<color=#FFFFFF>[普通攻击]</color>、<color=#FFFFFF>[闪避]</color>、<color=#FFFFFF>[支援技]</color>、<color=#FFFFFF>[特殊技]</color>、<color=#FFFFFF>[连携技]</color> 技能等级+2",
+          "pos": 3,
+          "is_unlocked": false
+        },
+        {
+          "id": 4,
+          "name": "漫长的告别",
+          "desc": "蕾米埃尔触发<span style=\"color: #fff\">[耀变]</span></Term>效果时，伤害倍率额外提升12%；\\n在蕾米埃尔进入战场获得3个特殊<span style=\"color: #fff\">[虚曜]</span></Term>后，若将<color=#FFFFFF>[虚曜]</color>全部消耗，则可再一次获得最大数量的特殊<color=#FFFFFF>[虚曜]</color>，可再次获得特殊<color=#FFFFFF>[虚曜]</color>的效果在生效1次后或蕾米埃尔进入<span style=\"color: #fff\">[相变时流]</span></Term>状态时消失。",
+          "pos": 4,
+          "is_unlocked": false
+        },
+        {
+          "id": 5,
+          "name": "归客痛饮遗忘",
+          "desc": "<color=#FFFFFF>[普通攻击]</color>、<color=#FFFFFF>[闪避]</color>、<color=#FFFFFF>[支援技]</color>、<color=#FFFFFF>[特殊技]</color>、<color=#FFFFFF>[连携技]</color> 技能等级+2",
+          "pos": 5,
+          "is_unlocked": false
+        },
+        {
+          "id": 6,
+          "name": "千度振翅的孑羽",
+          "desc": "蕾米埃尔发动<color=#FFFFFF>[普通攻击：垂虹]</color>和<color=#FFFFFF>[普通攻击：惊鸿]</color>时，会触发2次<span style=\"color: #fff\">[耀变]</span></Term>效果；\\n若第四段<color=#FFFFFF>[普通攻击]</color>命中目标，招式结束后蕾米埃尔可获得3个特殊<span style=\"color: #fff\">[虚曜]</span></Term>，通过此种方式获得的特殊<color=#FFFFFF>[虚曜]</color>可造成的伤害为进入战场时获得的特殊<color=#FFFFFF>[虚曜]</color>的25%。",
+          "pos": 6,
+          "is_unlocked": false
+        }
+      ],
+      "role_vertical_painting_url": "https://act-webstatic.mihoyo.com/game_record/zzzv2/role_vertical_painting/role_vertical_painting_1581.png",
+      "equip_plan_info": null,
+      "us_full_name": "Remielle Dan",
+      "vertical_painting_color": "#ee73a4",
+      "sub_element_type": 0,
+      "skin_list": [
+        {
+          "skin_id": 3115813,
+          "skin_name": "蕾米埃尔·月夜密语（面纱）",
+          "skin_vertical_painting_url": "https://act-webstatic.mihoyo.com/game_record/zzzv2/role_vertical_painting/role_vertical_painting_1581_3115813.png",
+          "skin_square_url": "https://act-webstatic.mihoyo.com/game_record/zzzv2/role_square_avatar/role_square_avatar_1581_3115813.png",
+          "skin_hollow_icon_path": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/68020c35a74310798992c2ac2d76fa6a.png",
+          "skin_vertical_painting_color": "#ee73a4",
+          "unlocked": false,
+          "rarity": "S",
+          "is_original": false
+        },
+        {
+          "skin_id": 3115812,
+          "skin_name": "蕾米埃尔·影池独舞",
+          "skin_vertical_painting_url": "https://act-webstatic.mihoyo.com/game_record/zzzv2/role_vertical_painting/role_vertical_painting_1581_3115812.png",
+          "skin_square_url": "https://act-webstatic.mihoyo.com/game_record/zzzv2/role_square_avatar/role_square_avatar_1581_3115812.png",
+          "skin_hollow_icon_path": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/ce720ec30b5423d0113ae83c812a4935.png",
+          "skin_vertical_painting_color": "#ee73a4",
+          "unlocked": false,
+          "rarity": "S",
+          "is_original": false
+        },
+        {
+          "skin_id": 3115811,
+          "skin_name": "蕾米埃尔·月夜密语",
+          "skin_vertical_painting_url": "https://act-webstatic.mihoyo.com/game_record/zzzv2/role_vertical_painting/role_vertical_painting_1581_3115811.png",
+          "skin_square_url": "https://act-webstatic.mihoyo.com/game_record/zzzv2/role_square_avatar/role_square_avatar_1581_3115811.png",
+          "skin_hollow_icon_path": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/9723f1e4633ac816278a81287df3d56a.png",
+          "skin_vertical_painting_color": "#ee73a4",
+          "unlocked": false,
+          "rarity": "S",
+          "is_original": false
+        },
+        {
+          "skin_id": 3115810,
+          "skin_name": "蕾米埃尔·空羽呢喃",
+          "skin_vertical_painting_url": "https://act-webstatic.mihoyo.com/game_record/zzzv2/role_vertical_painting/role_vertical_painting_1581.png",
+          "skin_square_url": "https://act-webstatic.mihoyo.com/game_record/zzzv2/role_square_avatar/role_square_avatar_1581.png",
+          "skin_hollow_icon_path": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/c0caa8c15fc2e73d2d190fe627caa25e.png",
+          "skin_vertical_painting_color": "#ee73a4",
+          "unlocked": true,
+          "rarity": "S",
+          "is_original": true
+        }
+      ],
+      "role_square_url": "https://act-webstatic.mihoyo.com/game_record/zzzv2/role_square_avatar/role_square_avatar_1581.png",
+      "awaken_state": "AwakenStateNotVisible",
+      "skill_awaken": {
+        "has_awaken_system": false,
+        "awaken_level": 0,
+        "awaken_max_level": 0,
+        "skill_awaken_items": []
+      }
+    },
+    {
+      "id": 1131,
+      "level": 60,
+      "name_mi18n": "苍角",
+      "full_name_mi18n": "苍角",
+      "element_type": 202,
+      "camp_name_mi18n": "对空洞特别行动部第六课",
+      "avatar_profession": 4,
+      "rarity": "A",
+      "group_icon_path": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/8341339ec2ffe7896dd0f076a9f646f8.png",
+      "hollow_icon_path": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/46b190e4f2f3c0b1c6d4c40fddedb364.png",
+      "equip": [
+        {
+          "id": 33041,
+          "level": 15,
+          "name": "法厄同之歌[1]",
+          "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/3fdf66d7c988b0dcd8dbcf14da2023fc.png",
+          "rarity": "S",
+          "properties": [
+            {
+              "property_name": "攻击力",
+              "property_id": 12102,
+              "base": "6%",
+              "level": 2,
+              "valid": true,
+              "system_id": 121,
+              "add": 1
+            },
+            {
+              "property_name": "生命值",
+              "property_id": 11102,
+              "base": "3%",
+              "level": 1,
+              "valid": false,
+              "system_id": 111,
+              "add": 0
+            },
+            {
+              "property_name": "暴击率",
+              "property_id": 20103,
+              "base": "4.8%",
+              "level": 2,
+              "valid": false,
+              "system_id": 201,
+              "add": 1
+            },
+            {
+              "property_name": "异常精通",
+              "property_id": 31203,
+              "base": "27",
+              "level": 3,
+              "valid": true,
+              "system_id": 312,
+              "add": 2
+            }
+          ],
+          "main_properties": [
+            {
+              "property_name": "生命值",
+              "property_id": 11103,
+              "base": "2200",
+              "level": 1,
+              "valid": false,
+              "system_id": 111,
+              "add": 0
+            }
+          ],
+          "equip_suit": {
+            "suit_id": 33000,
+            "name": "法厄同之歌",
+            "own": 2,
+            "desc1": "异常掌控+8%。",
+            "desc2": "队伍中任意角色发动<color=#FFFFFF>[强化特殊技]</color>时，装备者的异常精通提升45点，持续8秒；如果发动<color=#FFFFFF>[强化特殊技]</color>的角色不是装备者本人时，装备者造成的<color=#FE437E>以太伤害</color>提升25%。"
+          },
+          "equipment_type": 1,
+          "invalid_property_cnt": 1,
+          "all_hit": false
+        },
+        {
+          "id": 31342,
+          "level": 15,
+          "name": "自由蓝调[2]",
+          "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/917e74df77ae2761854596f81cf193e0.png",
+          "rarity": "S",
+          "properties": [
+            {
+              "property_name": "防御力",
+              "property_id": 13103,
+              "base": "45",
+              "level": 3,
+              "valid": false,
+              "system_id": 131,
+              "add": 2
+            },
+            {
+              "property_name": "暴击率",
+              "property_id": 20103,
+              "base": "4.8%",
+              "level": 2,
+              "valid": false,
+              "system_id": 201,
+              "add": 1
+            },
+            {
+              "property_name": "暴击伤害",
+              "property_id": 21103,
+              "base": "14.4%",
+              "level": 3,
+              "valid": false,
+              "system_id": 211,
+              "add": 2
+            },
+            {
+              "property_name": "异常精通",
+              "property_id": 31203,
+              "base": "9",
+              "level": 1,
+              "valid": true,
+              "system_id": 312,
+              "add": 0
+            }
+          ],
+          "main_properties": [
+            {
+              "property_name": "攻击力",
+              "property_id": 12103,
+              "base": "316",
+              "level": 1,
+              "valid": false,
+              "system_id": 121,
+              "add": 0
+            }
+          ],
+          "equip_suit": {
+            "suit_id": 31300,
+            "name": "自由蓝调",
+            "own": 4,
+            "desc1": "异常精通+30点。",
+            "desc2": "<color=#FFFFFF>[强化特殊技]</color>命中敌人时，根据装备者的属性类型，使目标对应属性异常积蓄抗性降低20%，持续8秒，相同属性类型的效果不可叠加。"
+          },
+          "equipment_type": 2,
+          "invalid_property_cnt": 5,
+          "all_hit": false
+        },
+        {
+          "id": 31343,
+          "level": 15,
+          "name": "自由蓝调[3]",
+          "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/917e74df77ae2761854596f81cf193e0.png",
+          "rarity": "S",
+          "properties": [
+            {
+              "property_name": "攻击力",
+              "property_id": 12103,
+              "base": "38",
+              "level": 2,
+              "valid": false,
+              "system_id": 121,
+              "add": 1
+            },
+            {
+              "property_name": "暴击伤害",
+              "property_id": 21103,
+              "base": "4.8%",
+              "level": 1,
+              "valid": false,
+              "system_id": 211,
+              "add": 0
+            },
+            {
+              "property_name": "暴击率",
+              "property_id": 20103,
+              "base": "7.2%",
+              "level": 3,
+              "valid": false,
+              "system_id": 201,
+              "add": 2
+            },
+            {
+              "property_name": "穿透值",
+              "property_id": 23203,
+              "base": "18",
+              "level": 2,
+              "valid": false,
+              "system_id": 232,
+              "add": 1
+            }
+          ],
+          "main_properties": [
+            {
+              "property_name": "防御力",
+              "property_id": 13103,
+              "base": "184",
+              "level": 1,
+              "valid": false,
+              "system_id": 131,
+              "add": 0
+            }
+          ],
+          "equip_suit": {
+            "suit_id": 31300,
+            "name": "自由蓝调",
+            "own": 4,
+            "desc1": "异常精通+30点。",
+            "desc2": "<color=#FFFFFF>[强化特殊技]</color>命中敌人时，根据装备者的属性类型，使目标对应属性异常积蓄抗性降低20%，持续8秒，相同属性类型的效果不可叠加。"
+          },
+          "equipment_type": 3,
+          "invalid_property_cnt": 4,
+          "all_hit": false
+        },
+        {
+          "id": 31344,
+          "level": 15,
+          "name": "自由蓝调[4]",
+          "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/917e74df77ae2761854596f81cf193e0.png",
+          "rarity": "S",
+          "properties": [
+            {
+              "property_name": "攻击力",
+              "property_id": 12103,
+              "base": "57",
+              "level": 3,
+              "valid": false,
+              "system_id": 121,
+              "add": 2
+            },
+            {
+              "property_name": "穿透值",
+              "property_id": 23203,
+              "base": "18",
+              "level": 2,
+              "valid": false,
+              "system_id": 232,
+              "add": 1
+            },
+            {
+              "property_name": "防御力",
+              "property_id": 13102,
+              "base": "9.6%",
+              "level": 2,
+              "valid": false,
+              "system_id": 131,
+              "add": 1
+            },
+            {
+              "property_name": "暴击伤害",
+              "property_id": 21103,
+              "base": "4.8%",
+              "level": 1,
+              "valid": false,
+              "system_id": 211,
+              "add": 0
+            }
+          ],
+          "main_properties": [
+            {
+              "property_name": "暴击率",
+              "property_id": 20103,
+              "base": "24%",
+              "level": 1,
+              "valid": false,
+              "system_id": 201,
+              "add": 0
+            }
+          ],
+          "equip_suit": {
+            "suit_id": 31300,
+            "name": "自由蓝调",
+            "own": 4,
+            "desc1": "异常精通+30点。",
+            "desc2": "<color=#FFFFFF>[强化特殊技]</color>命中敌人时，根据装备者的属性类型，使目标对应属性异常积蓄抗性降低20%，持续8秒，相同属性类型的效果不可叠加。"
+          },
+          "equipment_type": 4,
+          "invalid_property_cnt": 4,
+          "all_hit": false
+        },
+        {
+          "id": 33045,
+          "level": 15,
+          "name": "法厄同之歌[5]",
+          "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/3fdf66d7c988b0dcd8dbcf14da2023fc.png",
+          "rarity": "S",
+          "properties": [
+            {
+              "property_name": "生命值",
+              "property_id": 11103,
+              "base": "112",
+              "level": 1,
+              "valid": false,
+              "system_id": 111,
+              "add": 0
+            },
+            {
+              "property_name": "异常精通",
+              "property_id": 31203,
+              "base": "9",
+              "level": 1,
+              "valid": true,
+              "system_id": 312,
+              "add": 0
+            },
+            {
+              "property_name": "攻击力",
+              "property_id": 12103,
+              "base": "19",
+              "level": 1,
+              "valid": false,
+              "system_id": 121,
+              "add": 0
+            },
+            {
+              "property_name": "暴击率",
+              "property_id": 20103,
+              "base": "12%",
+              "level": 5,
+              "valid": false,
+              "system_id": 201,
+              "add": 4
+            }
+          ],
+          "main_properties": [
+            {
+              "property_name": "攻击力",
+              "property_id": 12102,
+              "base": "30%",
+              "level": 1,
+              "valid": false,
+              "system_id": 121,
+              "add": 0
+            }
+          ],
+          "equip_suit": {
+            "suit_id": 33000,
+            "name": "法厄同之歌",
+            "own": 2,
+            "desc1": "异常掌控+8%。",
+            "desc2": "队伍中任意角色发动<color=#FFFFFF>[强化特殊技]</color>时，装备者的异常精通提升45点，持续8秒；如果发动<color=#FFFFFF>[强化特殊技]</color>的角色不是装备者本人时，装备者造成的<color=#FE437E>以太伤害</color>提升25%。"
+          },
+          "equipment_type": 5,
+          "invalid_property_cnt": 4,
+          "all_hit": false
+        },
+        {
+          "id": 31346,
+          "level": 15,
+          "name": "自由蓝调[6]",
+          "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/917e74df77ae2761854596f81cf193e0.png",
+          "rarity": "S",
+          "properties": [
+            {
+              "property_name": "生命值",
+              "property_id": 11103,
+              "base": "336",
+              "level": 3,
+              "valid": false,
+              "system_id": 111,
+              "add": 2
+            },
+            {
+              "property_name": "穿透值",
+              "property_id": 23203,
+              "base": "9",
+              "level": 1,
+              "valid": false,
+              "system_id": 232,
+              "add": 0
+            },
+            {
+              "property_name": "暴击率",
+              "property_id": 20103,
+              "base": "4.8%",
+              "level": 2,
+              "valid": false,
+              "system_id": 201,
+              "add": 1
+            },
+            {
+              "property_name": "攻击力",
+              "property_id": 12102,
+              "base": "6%",
+              "level": 2,
+              "valid": true,
+              "system_id": 121,
+              "add": 1
+            }
+          ],
+          "main_properties": [
+            {
+              "property_name": "异常掌控",
+              "property_id": 31402,
+              "base": "30%",
+              "level": 1,
+              "valid": false,
+              "system_id": 314,
+              "add": 0
+            }
+          ],
+          "equip_suit": {
+            "suit_id": 31300,
+            "name": "自由蓝调",
+            "own": 4,
+            "desc1": "异常精通+30点。",
+            "desc2": "<color=#FFFFFF>[强化特殊技]</color>命中敌人时，根据装备者的属性类型，使目标对应属性异常积蓄抗性降低20%，持续8秒，相同属性类型的效果不可叠加。"
+          },
+          "equipment_type": 6,
+          "invalid_property_cnt": 3,
+          "all_hit": false
+        }
+      ],
+      "weapon": {
+        "id": 14002,
+        "level": 60,
+        "name": "逍遥游球",
+        "star": 5,
+        "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/6e744532c01ff112252b0fec0f764528.png",
+        "rarity": "A",
+        "properties": [
+          {
+            "property_name": "能量自动回复",
+            "property_id": 30502,
+            "base": "50%",
+            "level": 0,
+            "valid": false,
+            "system_id": 0,
+            "add": 0
+          }
+        ],
+        "main_properties": [
+          {
+            "property_name": "基础攻击力",
+            "property_id": 12101,
+            "base": "594",
+            "level": 0,
+            "valid": false,
+            "system_id": 0,
+            "add": 0
+          }
+        ],
+        "talent_title": "电玩，启动！",
+        "talent_content": "装备者攻击命中敌人时，若触发属性克制效果，则所有单位对该目标的暴击率提升<color=#2BAD00>20%</color>，持续12秒，同名被动效果之间不可叠加。",
+        "profession": 4
+      },
+      "properties": [
+        {
+          "property_name": "生命值",
+          "property_id": 1,
+          "base": "8025",
+          "add": "2889",
+          "final": "10914"
+        },
+        {
+          "property_name": "攻击力",
+          "property_id": 2,
+          "base": "1259",
+          "add": "958",
+          "final": "2217"
+        },
+        {
+          "property_name": "防御力",
+          "property_id": 3,
+          "base": "597",
+          "add": "286",
+          "final": "883"
+        },
+        {
+          "property_name": "冲击力",
+          "property_id": 4,
+          "base": "",
+          "add": "",
+          "final": "86"
+        },
+        {
+          "property_name": "暴击率",
+          "property_id": 5,
+          "base": "",
+          "add": "",
+          "final": "62.6%"
+        },
+        {
+          "property_name": "暴击伤害",
+          "property_id": 6,
+          "base": "",
+          "add": "",
+          "final": "74.0%"
+        },
+        {
+          "property_name": "异常掌控",
+          "property_id": 7,
+          "base": "93",
+          "add": "35",
+          "final": "128"
+        },
+        {
+          "property_name": "异常精通",
+          "property_id": 8,
+          "base": "",
+          "add": "",
+          "final": "171"
+        },
+        {
+          "property_name": "穿透率",
+          "property_id": 9,
+          "base": "",
+          "add": "",
+          "final": "0.0%"
+        },
+        {
+          "property_name": "能量自动回复",
+          "property_id": 11,
+          "base": "1.56",
+          "add": "0.78",
+          "final": "2.34"
+        },
+        {
+          "property_name": "穿透值",
+          "property_id": 232,
+          "base": "",
+          "add": "",
+          "final": "45"
+        },
+        {
+          "property_name": "冰属性伤害加成",
+          "property_id": 317,
+          "base": "",
+          "add": "",
+          "final": "0.0%"
+        }
+      ],
+      "skills": [
+        {
+          "level": 16,
+          "skill_type": 0,
+          "items": [
+            {
+              "title": "普通攻击：打年糕",
+              "text": "点按 <IconMap:Icon_Normal> 发动：\\n向前方进行至多三段攻击，造成<color=#F0D12B>物理伤害</color>。",
+              "awaken": false
+            },
+            {
+              "title": "普通攻击：打年糕（霜染刃旗）",
+              "text": "<color=#FFFFFF>[霜染刃旗]</color>状态下，点按 <IconMap:Icon_Normal> 发动：\\n向前方进行至多三段更快速的攻击，造成<color=#98EFF0>冰属性伤害</color>。",
+              "awaken": false
+            }
+          ],
+          "awaken_state": "AwakenStateNotVisible"
+        },
+        {
+          "level": 16,
+          "skill_type": 1,
+          "items": [
+            {
+              "title": "特殊技：吹凉便当",
+              "text": "点按 <IconMap:Icon_Special> 发动：\\n向前方扇出风场，随后释放终结一击，造成<color=#98EFF0>冰属性伤害</color>；\\n招式发动期间抗打断等级提升，受到的伤害降低40%；\\n招式发动期间长按 <IconMap:Icon_Special> ，可以快速衔接<color=#FFFFFF>[展旗]</color>攻击。",
+              "awaken": false
+            },
+            {
+              "title": "强化特殊技：扇走蚊虫",
+              "text": "能量足够时，点按 <IconMap:Icon_SpecialReady> 发动：\\n向前方扇出范围更远的风场，造成大量<color=#98EFF0>冰属性伤害</color>；\\n多次点按可以连续发动招式，每次发动时将消耗一定能量，能量不足或停止点按时会自动释放终结一击，造成大量<color=#98EFF0>冰属性伤害</color>；\\n招式发动期间抗打断等级提升，受到的伤害降低40%；\\n招式发动期间长按 <IconMap:Icon_Special> ，可以快速衔接<color=#FFFFFF>[展旗]</color>攻击。",
+              "awaken": false
+            },
+            {
+              "title": "特殊技：集合啦！",
+              "text": "长按 <IconMap:Icon_Special> 发动：\\n将武器插入地面变形为旗帜，发动<color=#FFFFFF>[展旗]</color>攻击，造成<color=#98EFF0>冰属性伤害</color>，<color=#FFFFFF>[展旗]</color>攻击命中敌人时，将触发<color=#FFFFFF>[快速支援]</color>；\\n<color=#FFFFFF>[展旗]</color>攻击后再次点按 <IconMap:Icon_Normal> 或 <IconMap:Icon_Special> ，将发动一次特殊的收旗攻击，造成<color=#98EFF0>冰属性伤害</color>；\\n发动<color=#FFFFFF>[展旗]</color>攻击时，若拥有三层<color=#FFFFFF>[涡流]</color>，则会消耗所有<color=#FFFFFF>[涡流]</color>，进入<color=#FFFFFF>[霜染刃旗]</color>状态；<color=#FFFFFF>[霜染刃旗]</color>状态下，苍角能够发动强化<color=#FFFFFF>[普通攻击]</color>和强化<color=#FFFFFF>[冲刺攻击]</color>，造成大量<color=#98EFF0>冰属性伤害</color>，最多持续45秒或触发6次；\\n苍角的武器在以下情况下会获得<color=#FFFFFF>[涡流]</color>：\\n发动<color=#FFFFFF>[强化特殊技]</color>时，获得一层<color=#FFFFFF>[涡流]</color>；\\n发动<color=#FFFFFF>[连携技]</color>时，获得一层<color=#FFFFFF>[涡流]</color>；\\n发动<color=#FFFFFF>[终结技]</color>时，获得三层<color=#FFFFFF>[涡流]</color>；\\n<color=#FFFFFF>[涡流]</color>上限为三层。",
+              "awaken": false
+            }
+          ],
+          "awaken_state": "AwakenStateNotVisible"
+        },
+        {
+          "level": 16,
+          "skill_type": 2,
+          "items": [
+            {
+              "title": "闪避：抢食",
+              "text": "点按 <IconMap:Icon_Evade> 发动：\\n快速的冲刺闪避；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            },
+            {
+              "title": "冲刺攻击：对半分",
+              "text": "闪避时，点按 <IconMap:Icon_Normal> 发动：\\n向前方进行斩击，造成<color=#F0D12B>物理伤害</color>。",
+              "awaken": false
+            },
+            {
+              "title": "冲刺攻击：对半分（霜染刃旗）",
+              "text": "<color=#FFFFFF>[霜染刃旗]</color>状态下，闪避时，点按 <IconMap:Icon_Normal> 发动：\\n向前方进行斩击，造成<color=#98EFF0>冰属性伤害</color>。",
+              "awaken": false
+            },
+            {
+              "title": "闪避反击：别抢零食",
+              "text": "触发<color=#FFFFFF>[极限闪避]</color>后，点按 <IconMap:Icon_Normal> 发动：\\n对前方敌人发动斩击，造成<color=#98EFF0>冰属性伤害</color>；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            }
+          ],
+          "awaken_state": "AwakenStateNotVisible"
+        },
+        {
+          "level": 16,
+          "skill_type": 3,
+          "items": [
+            {
+              "title": "连携技：鹅鸡斩",
+              "text": "触发<color=#FFFFFF>[连携技]</color>时，选择对应角色发动：\\n快速对前方敌人发动多次打击，随后衔接<color=#FFFFFF>[展旗]</color>攻击，造成大量<color=#98EFF0>冰属性伤害</color>；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            },
+            {
+              "title": "终结技：大份鹅鸡斩",
+              "text": "喧响等级达到<color=#FFFFFF>[极]</color>时，点按 <IconMap:Icon_UltimateReady> 发动：\\n快速对前方敌人发动更多次打击，随后衔接<color=#FFFFFF>[展旗]</color>攻击，造成大量<color=#98EFF0>冰属性伤害</color>；\\n招式发动时，苍角会进入<color=#FFFFFF>[鬼面]</color>状态，使自身的暴击率提升15%，持续15秒；\\n招式发动时，队伍中其他角色回复10点能量，下一名换入前场的角色额外回复20点能量；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            }
+          ],
+          "awaken_state": "AwakenStateNotVisible"
+        },
+        {
+          "level": 7,
+          "skill_type": 5,
+          "items": [
+            {
+              "title": "核心被动：刃旗助威",
+              "text": "苍角发动<color=#FFFFFF>[展旗]</color>时，自身攻击力提升，提升数值等同于苍角<color=#2BAD00>20%</color>初始攻击力，最高不超过500点，持续22秒，发动<color=#FFFFFF>[展旗]</color>并消耗<color=#FFFFFF>[涡流]</color>时，该增益效果翻倍，最高不超过1000点。队伍中其他角色通过<color=#FFFFFF>[展旗]</color>所触发的<color=#FFFFFF>[快速支援]</color>或<color=#FFFFFF>[连携技]</color>入场时，该增益效果将传递给对应的角色，并刷新其持续时间。",
+              "awaken": false
+            },
+            {
+              "title": "额外能力：团膳套餐",
+              "text": "队伍中存在与自身属性或阵营相同的角色时触发：\\n苍角消耗<color=#FFFFFF>[涡流]</color>发动<color=#FFFFFF>[展旗]</color>时，全队角色造成的<color=#98EFF0>冰属性伤害</color>提升20%，持续22秒。",
+              "awaken": false
+            }
+          ],
+          "awaken_state": "AwakenStateNotVisible"
+        },
+        {
+          "level": 16,
+          "skill_type": 6,
+          "items": [
+            {
+              "title": "快速支援：双人套餐",
+              "text": "当前操作中的角色被击飞时，点按 <IconMap:Icon_Switch> 发动：\\n对前方敌人发动斩击，造成<color=#98EFF0>冰属性伤害</color>；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            },
+            {
+              "title": "招架支援：防守战术",
+              "text": "前场角色即将被攻击时，点按 <IconMap:Icon_Switch> 发动：\\n招架敌人的攻击，累积大量失衡值；\\n具有较为优秀的招架性能，承受高强度攻击时<color=#FFFFFF>[支援点数]</color>的消耗量降低；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            },
+            {
+              "title": "支援突击：席卷打击",
+              "text": "发动<color=#FFFFFF>[招架支援]</color>后，点按 <IconMap:Icon_Normal> 发动：\\n对前方敌人发动突进打击，造成<color=#98EFF0>冰属性伤害</color>；\\n招式发动期间拥有无敌效果。\\n招式发动期间长按 <IconMap:Icon_Normal> ，可以快速衔接<color=#FFFFFF>[展旗]</color>攻击。",
+              "awaken": false
+            }
+          ],
+          "awaken_state": "AwakenStateNotVisible"
+        }
+      ],
+      "rank": 6,
+      "ranks": [
+        {
+          "id": 1,
+          "name": "振奋汇流",
+          "desc": "苍角触发<color=#FFFFFF>[核心被动：刃旗助威]</color>或<color=#FFFFFF>[额外能力：团膳套餐]</color>时，增益效果的持续时间提升8秒。",
+          "pos": 1,
+          "is_unlocked": true
+        },
+        {
+          "id": 2,
+          "name": "实验型充能模块",
+          "desc": "<color=#FFFFFF>[普通攻击]</color>、<color=#FFFFFF>[冲刺攻击]</color>、<color=#FFFFFF>[闪避反击]</color>、<color=#FFFFFF>[快速支援]</color>命中敌人时，\\n苍角有15%的概率获得一层<color=#FFFFFF>[涡流]</color>，1秒内最多触发一次；\\n<color=#FFFFFF>[涡流]</color>层数到达上限后，若再次获得<color=#FFFFFF>[涡流]</color>，将改为苍角回复1.2点能量。",
+          "pos": 2,
+          "is_unlocked": true
+        },
+        {
+          "id": 3,
+          "name": "出勤餐补",
+          "desc": "<color=#FFFFFF>[普通攻击]</color>、<color=#FFFFFF>[闪避]</color>、<color=#FFFFFF>[支援技]</color>、<color=#FFFFFF>[特殊技]</color>、<color=#FFFFFF>[连携技]</color> 技能等级+2",
+          "pos": 3,
+          "is_unlocked": true
+        },
+        {
+          "id": 4,
+          "name": "失温症",
+          "desc": "<color=#FFFFFF>[展旗]</color>攻击命中敌人时，目标的<color=#98EFF0>冰属性伤害抗性</color>降低10%，持续8秒。",
+          "pos": 4,
+          "is_unlocked": true
+        },
+        {
+          "id": 5,
+          "name": "夜宵福利",
+          "desc": "<color=#FFFFFF>[普通攻击]</color>、<color=#FFFFFF>[闪避]</color>、<color=#FFFFFF>[支援技]</color>、<color=#FFFFFF>[特殊技]</color>、<color=#FFFFFF>[连携技]</color> 技能等级+2",
+          "pos": 5,
+          "is_unlocked": true
+        },
+        {
+          "id": 6,
+          "name": "朔风侵袭",
+          "desc": "<color=#FFFFFF>[霜染刃旗]</color>状态下，强化<color=#FFFFFF>[普通攻击]</color>和强化<color=#FFFFFF>[冲刺攻击]</color>的可发动次数提升至12次，\\n且招式造成的伤害提升45%。",
+          "pos": 6,
+          "is_unlocked": true
+        }
+      ],
+      "role_vertical_painting_url": "https://act-webstatic.mihoyo.com/game_record/zzzv2/role_vertical_painting/role_vertical_painting_1131.png",
+      "equip_plan_info": {
+        "type": 1,
+        "game_default": {
+          "property_list": [
+            {
+              "id": 12102,
+              "name": "攻击力",
+              "full_name": "攻击力百分比",
+              "system_id": 121,
+              "is_select": false
+            },
+            {
+              "id": 31203,
+              "name": "异常精通",
+              "full_name": "异常精通",
+              "system_id": 312,
+              "is_select": false
+            }
+          ]
+        },
+        "cultivate_info": {
+          "name": "【0+1】入门辅助流",
+          "plan_id": "124",
+          "is_delete": false,
+          "old_plan": false
+        },
+        "custom_info": {
+          "property_list": [
+            {
+              "id": 11103,
+              "name": "生命值",
+              "full_name": "生命值",
+              "system_id": 111,
+              "is_select": false
+            },
+            {
+              "id": 11102,
+              "name": "生命值",
+              "full_name": "生命值百分比",
+              "system_id": 111,
+              "is_select": false
+            },
+            {
+              "id": 12103,
+              "name": "攻击力",
+              "full_name": "攻击力",
+              "system_id": 121,
+              "is_select": false
+            },
+            {
+              "id": 12102,
+              "name": "攻击力",
+              "full_name": "攻击力百分比",
+              "system_id": 121,
+              "is_select": false
+            },
+            {
+              "id": 13103,
+              "name": "防御力",
+              "full_name": "防御力",
+              "system_id": 131,
+              "is_select": false
+            },
+            {
+              "id": 13102,
+              "name": "防御力",
+              "full_name": "防御力百分比",
+              "system_id": 131,
+              "is_select": false
+            },
+            {
+              "id": 20103,
+              "name": "暴击率",
+              "full_name": "暴击率",
+              "system_id": 201,
+              "is_select": false
+            },
+            {
+              "id": 21103,
+              "name": "暴击伤害",
+              "full_name": "暴击伤害",
+              "system_id": 211,
+              "is_select": false
+            },
+            {
+              "id": 31203,
+              "name": "异常精通",
+              "full_name": "异常精通",
+              "system_id": 312,
+              "is_select": false
+            },
+            {
+              "id": 23203,
+              "name": "穿透值",
+              "full_name": "穿透值",
+              "system_id": 232,
+              "is_select": false
+            }
+          ]
+        },
+        "valid_property_cnt": 9,
+        "plan_only_special_property": false,
+        "equip_rating": "ER_A",
+        "plan_effective_property_list": [
+          {
+            "id": 12102,
+            "name": "攻击力",
+            "full_name": "攻击力百分比",
+            "system_id": 121,
+            "is_select": false
+          },
+          {
+            "id": 31203,
+            "name": "异常精通",
+            "full_name": "异常精通",
+            "system_id": 312,
+            "is_select": false
+          }
+        ],
+        "equip_rating_score": 60.98
+      },
+      "us_full_name": "Soukaku",
+      "vertical_painting_color": "#28bdcc",
+      "sub_element_type": 0,
+      "skin_list": [
+        {
+          "skin_id": 3111310,
+          "skin_name": "苍角·青蓝冰舞",
+          "skin_vertical_painting_url": "https://act-webstatic.mihoyo.com/game_record/zzzv2/role_vertical_painting/role_vertical_painting_1131.png",
+          "skin_square_url": "https://act-webstatic.mihoyo.com/game_record/zzzv2/role_square_avatar/role_square_avatar_1131.png",
+          "skin_hollow_icon_path": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/46b190e4f2f3c0b1c6d4c40fddedb364.png",
+          "skin_vertical_painting_color": "#28bdcc",
+          "unlocked": true,
+          "rarity": "S",
+          "is_original": true
+        }
+      ],
+      "role_square_url": "https://act-webstatic.mihoyo.com/game_record/zzzv2/role_square_avatar/role_square_avatar_1131.png",
+      "awaken_state": "AwakenStateNotVisible",
+      "skill_awaken": {
+        "has_awaken_system": false,
+        "awaken_level": 0,
+        "awaken_max_level": 0,
+        "skill_awaken_items": []
+      }
+    },
+    {
+      "id": 1381,
+      "level": 60,
+      "name_mi18n": "零号·安比",
+      "full_name_mi18n": "零号·安比",
+      "element_type": 203,
+      "camp_name_mi18n": "防卫军·白银小队",
+      "avatar_profession": 1,
+      "rarity": "S",
+      "group_icon_path": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/78dda32bee9efa5872bb553f7e7a327f.png",
+      "hollow_icon_path": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/36cfe4694cb5b9beaba46f98bf3d9081.png",
+      "equip": [
+        {
+          "id": 32941,
+          "level": 15,
+          "name": "如影相随[1]",
+          "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/b95d25749fc920b8585e08d2e791066e.png",
+          "rarity": "S",
+          "properties": [
+            {
+              "property_name": "生命值",
+              "property_id": 11102,
+              "base": "3%",
+              "level": 1,
+              "valid": false,
+              "system_id": 111,
+              "add": 0
+            },
+            {
+              "property_name": "暴击率",
+              "property_id": 20103,
+              "base": "2.4%",
+              "level": 1,
+              "valid": true,
+              "system_id": 201,
+              "add": 0
+            },
+            {
+              "property_name": "暴击伤害",
+              "property_id": 21103,
+              "base": "19.2%",
+              "level": 4,
+              "valid": true,
+              "system_id": 211,
+              "add": 3
+            },
+            {
+              "property_name": "穿透值",
+              "property_id": 23203,
+              "base": "18",
+              "level": 2,
+              "valid": false,
+              "system_id": 232,
+              "add": 1
+            }
+          ],
+          "main_properties": [
+            {
+              "property_name": "生命值",
+              "property_id": 11103,
+              "base": "2200",
+              "level": 1,
+              "valid": false,
+              "system_id": 111,
+              "add": 0
+            }
+          ],
+          "equip_suit": {
+            "suit_id": 32900,
+            "name": "如影相随",
+            "own": 4,
+            "desc1": "<color=#FFFFFF>[追加攻击]</color>和<color=#FFFFFF>[冲刺攻击]</color>造成的伤害提升15%。",
+            "desc2": "<color=#FFFFFF>[追加攻击]</color>或<color=#FFFFFF>[冲刺攻击]</color>命中敌人时，若造成的伤害与装备者的属性一致，则获得1层增益效果，同一招式内最多触发一次；每拥有1层增益效果，装备者的攻击力提升4%，暴击率提升4%，最多叠加3层，持续15秒，重复触发时刷新持续时间。"
+          },
+          "equipment_type": 1,
+          "invalid_property_cnt": 1,
+          "all_hit": false
+        },
+        {
+          "id": 32942,
+          "level": 15,
+          "name": "如影相随[2]",
+          "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/b95d25749fc920b8585e08d2e791066e.png",
+          "rarity": "S",
+          "properties": [
+            {
+              "property_name": "生命值",
+              "property_id": 11103,
+              "base": "112",
+              "level": 1,
+              "valid": false,
+              "system_id": 111,
+              "add": 0
+            },
+            {
+              "property_name": "暴击率",
+              "property_id": 20103,
+              "base": "4.8%",
+              "level": 2,
+              "valid": true,
+              "system_id": 201,
+              "add": 1
+            },
+            {
+              "property_name": "生命值",
+              "property_id": 11102,
+              "base": "3%",
+              "level": 1,
+              "valid": false,
+              "system_id": 111,
+              "add": 0
+            },
+            {
+              "property_name": "暴击伤害",
+              "property_id": 21103,
+              "base": "19.2%",
+              "level": 4,
+              "valid": true,
+              "system_id": 211,
+              "add": 3
+            }
+          ],
+          "main_properties": [
+            {
+              "property_name": "攻击力",
+              "property_id": 12103,
+              "base": "316",
+              "level": 1,
+              "valid": false,
+              "system_id": 121,
+              "add": 0
+            }
+          ],
+          "equip_suit": {
+            "suit_id": 32900,
+            "name": "如影相随",
+            "own": 4,
+            "desc1": "<color=#FFFFFF>[追加攻击]</color>和<color=#FFFFFF>[冲刺攻击]</color>造成的伤害提升15%。",
+            "desc2": "<color=#FFFFFF>[追加攻击]</color>或<color=#FFFFFF>[冲刺攻击]</color>命中敌人时，若造成的伤害与装备者的属性一致，则获得1层增益效果，同一招式内最多触发一次；每拥有1层增益效果，装备者的攻击力提升4%，暴击率提升4%，最多叠加3层，持续15秒，重复触发时刷新持续时间。"
+          },
+          "equipment_type": 2,
+          "invalid_property_cnt": 0,
+          "all_hit": true
+        },
+        {
+          "id": 32943,
+          "level": 15,
+          "name": "如影相随[3]",
+          "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/b95d25749fc920b8585e08d2e791066e.png",
+          "rarity": "S",
+          "properties": [
+            {
+              "property_name": "暴击伤害",
+              "property_id": 21103,
+              "base": "14.4%",
+              "level": 3,
+              "valid": true,
+              "system_id": 211,
+              "add": 2
+            },
+            {
+              "property_name": "暴击率",
+              "property_id": 20103,
+              "base": "4.8%",
+              "level": 2,
+              "valid": true,
+              "system_id": 201,
+              "add": 1
+            },
+            {
+              "property_name": "攻击力",
+              "property_id": 12102,
+              "base": "3%",
+              "level": 1,
+              "valid": true,
+              "system_id": 121,
+              "add": 0
+            },
+            {
+              "property_name": "异常精通",
+              "property_id": 31203,
+              "base": "18",
+              "level": 2,
+              "valid": false,
+              "system_id": 312,
+              "add": 1
+            }
+          ],
+          "main_properties": [
+            {
+              "property_name": "防御力",
+              "property_id": 13103,
+              "base": "184",
+              "level": 1,
+              "valid": false,
+              "system_id": 131,
+              "add": 0
+            }
+          ],
+          "equip_suit": {
+            "suit_id": 32900,
+            "name": "如影相随",
+            "own": 4,
+            "desc1": "<color=#FFFFFF>[追加攻击]</color>和<color=#FFFFFF>[冲刺攻击]</color>造成的伤害提升15%。",
+            "desc2": "<color=#FFFFFF>[追加攻击]</color>或<color=#FFFFFF>[冲刺攻击]</color>命中敌人时，若造成的伤害与装备者的属性一致，则获得1层增益效果，同一招式内最多触发一次；每拥有1层增益效果，装备者的攻击力提升4%，暴击率提升4%，最多叠加3层，持续15秒，重复触发时刷新持续时间。"
+          },
+          "equipment_type": 3,
+          "invalid_property_cnt": 1,
+          "all_hit": false
+        },
+        {
+          "id": 32944,
+          "level": 15,
+          "name": "如影相随[4]",
+          "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/b95d25749fc920b8585e08d2e791066e.png",
+          "rarity": "S",
+          "properties": [
+            {
+              "property_name": "攻击力",
+              "property_id": 12102,
+              "base": "9%",
+              "level": 3,
+              "valid": true,
+              "system_id": 121,
+              "add": 2
+            },
+            {
+              "property_name": "穿透值",
+              "property_id": 23203,
+              "base": "9",
+              "level": 1,
+              "valid": false,
+              "system_id": 232,
+              "add": 0
+            },
+            {
+              "property_name": "暴击率",
+              "property_id": 20103,
+              "base": "4.8%",
+              "level": 2,
+              "valid": true,
+              "system_id": 201,
+              "add": 1
+            },
+            {
+              "property_name": "生命值",
+              "property_id": 11102,
+              "base": "6%",
+              "level": 2,
+              "valid": false,
+              "system_id": 111,
+              "add": 1
+            }
+          ],
+          "main_properties": [
+            {
+              "property_name": "暴击伤害",
+              "property_id": 21103,
+              "base": "48%",
+              "level": 1,
+              "valid": false,
+              "system_id": 211,
+              "add": 0
+            }
+          ],
+          "equip_suit": {
+            "suit_id": 32900,
+            "name": "如影相随",
+            "own": 4,
+            "desc1": "<color=#FFFFFF>[追加攻击]</color>和<color=#FFFFFF>[冲刺攻击]</color>造成的伤害提升15%。",
+            "desc2": "<color=#FFFFFF>[追加攻击]</color>或<color=#FFFFFF>[冲刺攻击]</color>命中敌人时，若造成的伤害与装备者的属性一致，则获得1层增益效果，同一招式内最多触发一次；每拥有1层增益效果，装备者的攻击力提升4%，暴击率提升4%，最多叠加3层，持续15秒，重复触发时刷新持续时间。"
+          },
+          "equipment_type": 4,
+          "invalid_property_cnt": 1,
+          "all_hit": false
+        },
+        {
+          "id": 31045,
+          "level": 15,
+          "name": "啄木鸟电音[5]",
+          "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/75933f753f07d5f86a3169a795594384.png",
+          "rarity": "S",
+          "properties": [
+            {
+              "property_name": "暴击率",
+              "property_id": 20103,
+              "base": "4.8%",
+              "level": 2,
+              "valid": true,
+              "system_id": 201,
+              "add": 1
+            },
+            {
+              "property_name": "暴击伤害",
+              "property_id": 21103,
+              "base": "14.4%",
+              "level": 3,
+              "valid": true,
+              "system_id": 211,
+              "add": 2
+            },
+            {
+              "property_name": "穿透值",
+              "property_id": 23203,
+              "base": "18",
+              "level": 2,
+              "valid": false,
+              "system_id": 232,
+              "add": 1
+            },
+            {
+              "property_name": "生命值",
+              "property_id": 11103,
+              "base": "112",
+              "level": 1,
+              "valid": false,
+              "system_id": 111,
+              "add": 0
+            }
+          ],
+          "main_properties": [
+            {
+              "property_name": "攻击力",
+              "property_id": 12102,
+              "base": "30%",
+              "level": 1,
+              "valid": false,
+              "system_id": 121,
+              "add": 0
+            }
+          ],
+          "equip_suit": {
+            "suit_id": 31000,
+            "name": "啄木鸟电音",
+            "own": 2,
+            "desc1": "暴击率+8%。",
+            "desc2": "<color=#FFFFFF>[普通攻击]</color>、<color=#FFFFFF>[闪避反击]</color>或<color=#FFFFFF>[强化特殊技]</color>命中敌人并触发暴击时，分别为装备者提供1层增益效果，每层增益效果使装备者的攻击力提升9%，持续6秒，不同招式分别结算持续时间。"
+          },
+          "equipment_type": 5,
+          "invalid_property_cnt": 1,
+          "all_hit": false
+        },
+        {
+          "id": 31046,
+          "level": 15,
+          "name": "啄木鸟电音[6]",
+          "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/75933f753f07d5f86a3169a795594384.png",
+          "rarity": "S",
+          "properties": [
+            {
+              "property_name": "异常精通",
+              "property_id": 31203,
+              "base": "27",
+              "level": 3,
+              "valid": false,
+              "system_id": 312,
+              "add": 2
+            },
+            {
+              "property_name": "暴击伤害",
+              "property_id": 21103,
+              "base": "9.6%",
+              "level": 2,
+              "valid": true,
+              "system_id": 211,
+              "add": 1
+            },
+            {
+              "property_name": "防御力",
+              "property_id": 13103,
+              "base": "30",
+              "level": 2,
+              "valid": false,
+              "system_id": 131,
+              "add": 1
+            },
+            {
+              "property_name": "穿透值",
+              "property_id": 23203,
+              "base": "18",
+              "level": 2,
+              "valid": false,
+              "system_id": 232,
+              "add": 1
+            }
+          ],
+          "main_properties": [
+            {
+              "property_name": "攻击力",
+              "property_id": 12102,
+              "base": "30%",
+              "level": 1,
+              "valid": false,
+              "system_id": 121,
+              "add": 0
+            }
+          ],
+          "equip_suit": {
+            "suit_id": 31000,
+            "name": "啄木鸟电音",
+            "own": 2,
+            "desc1": "暴击率+8%。",
+            "desc2": "<color=#FFFFFF>[普通攻击]</color>、<color=#FFFFFF>[闪避反击]</color>或<color=#FFFFFF>[强化特殊技]</color>命中敌人并触发暴击时，分别为装备者提供1层增益效果，每层增益效果使装备者的攻击力提升9%，持续6秒，不同招式分别结算持续时间。"
+          },
+          "equipment_type": 6,
+          "invalid_property_cnt": 4,
+          "all_hit": false
+        }
+      ],
+      "weapon": {
+        "id": 14001,
+        "level": 60,
+        "name": "加农转子",
+        "star": 2,
+        "icon": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/cd132c9626c81facf0213ca4b3a9e840.png",
+        "rarity": "A",
+        "properties": [
+          {
+            "property_name": "暴击率",
+            "property_id": 20103,
+            "base": "20%",
+            "level": 0,
+            "valid": false,
+            "system_id": 0,
+            "add": 0
+          }
+        ],
+        "main_properties": [
+          {
+            "property_name": "基础攻击力",
+            "property_id": 12101,
+            "base": "594",
+            "level": 0,
+            "valid": false,
+            "system_id": 0,
+            "add": 0
+          }
+        ],
+        "talent_title": "口径超规",
+        "talent_content": "攻击力提升<color=#2BAD00>8.6%</color>；攻击命中敌人并触发暴击时，额外造成200%攻击力的伤害，<color=#2BAD00>7.5</color>秒内最多触发一次。",
+        "profession": 1
+      },
+      "properties": [
+        {
+          "property_name": "生命值",
+          "property_id": 1,
+          "base": "7673",
+          "add": "3345",
+          "final": "11018"
+        },
+        {
+          "property_name": "攻击力",
+          "property_id": 2,
+          "base": "1523",
+          "add": "1412",
+          "final": "2935"
+        },
+        {
+          "property_name": "防御力",
+          "property_id": 3,
+          "base": "612",
+          "add": "214",
+          "final": "826"
+        },
+        {
+          "property_name": "冲击力",
+          "property_id": 4,
+          "base": "",
+          "add": "",
+          "final": "93"
+        },
+        {
+          "property_name": "暴击率",
+          "property_id": 5,
+          "base": "",
+          "add": "",
+          "final": "69.0%"
+        },
+        {
+          "property_name": "暴击伤害",
+          "property_id": 6,
+          "base": "",
+          "add": "",
+          "final": "174.8%"
+        },
+        {
+          "property_name": "异常掌控",
+          "property_id": 7,
+          "base": "",
+          "add": "",
+          "final": "94"
+        },
+        {
+          "property_name": "异常精通",
+          "property_id": 8,
+          "base": "",
+          "add": "",
+          "final": "138"
+        },
+        {
+          "property_name": "穿透率",
+          "property_id": 9,
+          "base": "",
+          "add": "",
+          "final": "0.0%"
+        },
+        {
+          "property_name": "能量自动回复",
+          "property_id": 11,
+          "base": "",
+          "add": "",
+          "final": "1.20"
+        },
+        {
+          "property_name": "穿透值",
+          "property_id": 232,
+          "base": "",
+          "add": "",
+          "final": "63"
+        },
+        {
+          "property_name": "电属性伤害加成",
+          "property_id": 318,
+          "base": "",
+          "add": "",
+          "final": "0.0%"
+        }
+      ],
+      "skills": [
+        {
+          "level": 12,
+          "skill_type": 0,
+          "items": [
+            {
+              "title": "普通攻击：电击穿",
+              "text": "点按 <IconMap:Icon_Normal> 发动：\\n向前方进行至多五段斩击，造成<color=#2EB6FF>电属性伤害</color>；\\n第三段普通攻击会持续聚集敌人；\\n第四段攻击命中敌人后，连点或长按 <IconMap:Icon_Normal> 时，可以快速穿过前方敌人，最多重复发动5次。",
+              "awaken": true
+            }
+          ],
+          "awaken_state": "AwakenStateActivated"
+        },
+        {
+          "level": 12,
+          "skill_type": 1,
+          "items": [
+            {
+              "title": "特殊技：星雷",
+              "text": "点按 <IconMap:Icon_Special> 发动：\\n向斜前方快速突进，随后进行交叉斩击，造成<color=#2EB6FF>电属性伤害</color>；\\n招式发动期间抗打断等级提升。",
+              "awaken": false
+            },
+            {
+              "title": "特殊技：苍光",
+              "text": "零号·安比攻击命中敌人时，会对目标施加<color=#FFFFFF>[银星]</color>标记，并为其进行充能；\\n每拥有三分之一充能，敌人将被施加1层<color=#FFFFFF>[白雷]</color>，最多叠加3层；\\n敌方目标拥有<color=#FFFFFF>[白雷]</color>时，点按 <IconMap:Icon_Special> 发动：\\n快速向前方位移，穿过敌人并进行斩击，对命中的敌人造成多段<color=#2EB6FF>电属性伤害</color>；\\n招式命中敌人时，将消耗1层<color=#FFFFFF>[白雷]</color>，发动<color=#FFFFFF>[追加攻击]</color>，造成1次额外的<color=#2EB6FF>电属性伤害</color>；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            },
+            {
+              "title": "特殊技：雷殛",
+              "text": "针对同一名敌人，连续触发3次<color=#FFFFFF>[白雷]</color>的额外伤害时发动：\\n在敌方位置降下落雷，对范围内的敌人造成<color=#2EB6FF>电属性伤害</color>；\\n该伤害被视为<color=#FFFFFF>[追加攻击]</color>伤害。",
+              "awaken": false
+            },
+            {
+              "title": "特殊技：苍光·临界",
+              "text": "触发<color=#FFFFFF>[特殊技：雷殛]</color>伤害时：\\n若正在发动[强化特殊技：极雷断空]或[特殊技：苍光]，会在当前招式结束时自动发动<color=#FFFFFF>[特殊技：苍光·临界]</color>，连续斩击敌人造成多段<color=#2EB6FF>电属性伤害</color>，招式为<color=#FFFFFF>[追加攻击]</color>；\\n招式发动期间拥有无敌效果。",
+              "awaken": true
+            },
+            {
+              "title": "强化特殊技：极雷断空",
+              "text": "能量足够时，长按 <IconMap:Icon_SpecialReady> 发动：\\n将双剑拼接后向前方丢出进行高速斩击，造成大量<color=#2EB6FF>电属性伤害</color>；\\n招式命中敌人时，将为<color=#FFFFFF>[银星]</color>充能至上限；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            }
+          ],
+          "awaken_state": "AwakenStateActivated"
+        },
+        {
+          "level": 12,
+          "skill_type": 2,
+          "items": [
+            {
+              "title": "闪避：频闪",
+              "text": "点按 <IconMap:Icon_Evade> 发动：\\n快速的冲刺闪避；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            },
+            {
+              "title": "冲刺攻击：奔流",
+              "text": "闪避时，点按 <IconMap:Icon_Normal> 发动：\\n向前方横向斩击后，衔接突刺攻击，造成<color=#2EB6FF>电属性伤害</color>。",
+              "awaken": false
+            },
+            {
+              "title": "闪避反击：地闪回击",
+              "text": "触发<color=#FFFFFF>[极限闪避]</color>后，点按 <IconMap:Icon_Normal> 发动：\\n对前方敌人发动连续斩击，造成<color=#2EB6FF>电属性伤害</color>；命中敌人时获得15秒[电荷超载]状态，重复获得刷新持续时间；\\n[电荷超载]状态期间闪避性能提升，且发动[普通攻击]/[冲刺攻击]/[闪避反击]时敌方目标若拥有<color=#FFFFFF>[白雷]</color>，点按 <IconMap:Icon_Special> 可以随时打断当前招式并发动<color=#FFFFFF>[特殊技：苍光]</color>；\\n状态期间点按 <IconMap:Icon_SpecialReady> 时，若敌人未拥有<color=#FFFFFF>[白雷]</color>，能直接发动[强化特殊技：极雷断空]；\\n招式发动期间拥有无敌效果。",
+              "awaken": true
+            }
+          ],
+          "awaken_state": "AwakenStateActivated"
+        },
+        {
+          "level": 12,
+          "skill_type": 3,
+          "items": [
+            {
+              "title": "连携技：疾跃落雷",
+              "text": "触发<color=#FFFFFF>[连携技]</color>时，选择对应角色发动：\\n向前方跃起，随后快速俯冲并发动交叉斩击，造成大量<color=#2EB6FF>电属性伤害</color>；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            },
+            {
+              "title": "终结技：斩空掠电",
+              "text": "喧响等级达到<color=#FFFFFF>[极]</color>时，点按 <IconMap:Icon_UltimateReady> 发动：\\n对前方大范围敌人发动强力连斩，并追加落雷攻击，造成大量<color=#2EB6FF>电属性伤害</color>；\\n招式命中敌人时，将为<color=#FFFFFF>[银星]</color>充能至上限；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            }
+          ],
+          "awaken_state": "AwakenStateActivated"
+        },
+        {
+          "level": 7,
+          "skill_type": 5,
+          "items": [
+            {
+              "title": "核心被动：电位差",
+              "text": "零号·安比对拥有<color=#FFFFFF>[银星]</color>标记的敌人造成的伤害提升<color=#2BAD00>25%</color>；敌方单位被施加<color=#FFFFFF>[银星]</color>标记后，受到的<color=#FFFFFF>[追加攻击]</color>暴击伤害额外提升，提升效果等同于零号·安比暴击伤害的<color=#2BAD00>30%</color>；[银星]标记期间，受到来自队友的<color=#FFFFFF>[追加攻击]</color>伤害会为敌方单位累积<color=#FFFFFF>[银星]</color>充能，该效果5秒内最多触发一次；\\n[银星]的[追加攻击]暴击伤害提升效果，额外提升零号·安比暴击伤害的5%；拥有<color=#FFFFFF>[白雷]</color>的敌方目标被击败时，会对最近的敌方目标发动<color=#FFFFFF>[特殊技：雷殛]</color>。",
+              "awaken": true
+            },
+            {
+              "title": "额外能力：电极化",
+              "text": "队伍中存在<color=#FFFFFF>[击破]</color>或<color=#FFFFFF>[支援]</color>角色时触发：\\n零号·安比的暴击率提升10%；当前操作中的角色为零号·安比时，全队角色<color=#FFFFFF>[追加攻击]</color>对拥有<color=#FFFFFF>[银星]</color>标记的敌人造成的伤害提升25%；\\n零号·安比的<color=#FFFFFF>[连携技]</color>和<color=#FFFFFF>[终结技]</color>视为<color=#FFFFFF>[追加攻击]</color>伤害。",
+              "awaken": true
+            },
+            {
+              "title": "潜能觉醒：电脉冲",
+              "text": "[额外能力：电极化]中，全队角色<color=#FFFFFF>[追加攻击]</color>对拥有<color=#FFFFFF>[银星]</color>标记的敌人造成的伤害提升效果提升至<color=#2BAD00>50%</color>",
+              "awaken": true
+            }
+          ],
+          "awaken_state": "AwakenStateActivated"
+        },
+        {
+          "level": 12,
+          "skill_type": 6,
+          "items": [
+            {
+              "title": "快速支援：云闪",
+              "text": "当前操作中的角色被击飞时，点按 <IconMap:Icon_Switch> 发动：\\n对前方敌人发动连续斩击，造成<color=#2EB6FF>电属性伤害</color>；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            },
+            {
+              "title": "招架支援：逆极反袭",
+              "text": "前场角色即将被攻击时，点按 <IconMap:Icon_Switch> 发动：\\n招架敌人的攻击，累积大量失衡值；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            },
+            {
+              "title": "支援突击：直击先导",
+              "text": "发动<color=#FFFFFF>[招架支援]</color>后，点按 <IconMap:Icon_Normal> 发动：\\n向前突进并对前方敌人发动连续斩击，造成<color=#2EB6FF>电属性伤害</color>；\\n招式发动期间拥有无敌效果。",
+              "awaken": false
+            }
+          ],
+          "awaken_state": "AwakenStateActivated"
+        }
+      ],
+      "rank": 0,
+      "ranks": [
+        {
+          "id": 1,
+          "name": "静滞电荷",
+          "desc": "零号·安比发动<color=#FFFFFF>[强化特殊技]</color>命中敌人时，将会连续触发3次<color=#FFFFFF>[白雷]</color>的额外伤害，该效果不会消耗<color=#FFFFFF>[白雷]</color>层数。",
+          "pos": 1,
+          "is_unlocked": false
+        },
+        {
+          "id": 2,
+          "name": "冗余协议",
+          "desc": "零号·安比的暴击率提升12%；\\n发动<color=#FFFFFF>[终结技]</color>时，零号·安比会获得6层<color=#FFFFFF>[电鸣]</color>（上限6层）；\\n拥有<color=#FFFFFF>[电鸣]</color>后，零号·安比<color=#FFFFFF>[特殊技：苍光]</color>命中拥有<color=#FFFFFF>[白雷]</color>的敌人时，\\n将改为消耗1层<color=#FFFFFF>[电鸣]</color>作为代替，同一招式命中多名敌人时最多消耗1层<color=#FFFFFF>[电鸣]</color>，\\n消耗<color=#FFFFFF>[电鸣]</color>时仍会触发<color=#FFFFFF>[白雷]</color>的额外伤害。\\n激发潜能后，每消耗3层<color=#FFFFFF>[电鸣]</color>，下次发动[特殊技：苍光·临界]时速度加快。",
+          "pos": 2,
+          "is_unlocked": false
+        },
+        {
+          "id": 3,
+          "name": "旧日荣光",
+          "desc": "<color=#FFFFFF>[普通攻击]</color>、<color=#FFFFFF>[闪避]</color>、<color=#FFFFFF>[支援技]</color>、<color=#FFFFFF>[特殊技]</color>、<color=#FFFFFF>[连携技]</color> 技能等级+2",
+          "pos": 3,
+          "is_unlocked": false
+        },
+        {
+          "id": 4,
+          "name": "银白残响",
+          "desc": "攻击命中拥有<color=#FFFFFF>[银星]</color>标记的敌人时，零号·安比无视目标12%<color=#2EB6FF>电属性伤害抗性</color>。",
+          "pos": 4,
+          "is_unlocked": false
+        },
+        {
+          "id": 5,
+          "name": "导演剪辑版",
+          "desc": "<color=#FFFFFF>[普通攻击]</color>、<color=#FFFFFF>[闪避]</color>、<color=#FFFFFF>[支援技]</color>、<color=#FFFFFF>[特殊技]</color>、<color=#FFFFFF>[连携技]</color> 技能等级+2",
+          "pos": 5,
+          "is_unlocked": false
+        },
+        {
+          "id": 6,
+          "name": "前传主角",
+          "desc": "触发6次<color=#FFFFFF>[白雷]</color>的额外伤害时，将会引发电磁涡流，\\n对目标及其周围的敌人造成零号·安比1000%攻击力的<color=#2EB6FF>电属性伤害</color>，\\n该伤害被视为<color=#FFFFFF>[追加攻击]</color>伤害。",
+          "pos": 6,
+          "is_unlocked": false
+        }
+      ],
+      "role_vertical_painting_url": "https://act-webstatic.mihoyo.com/game_record/zzzv2/role_vertical_painting/role_vertical_painting_1381.png",
+      "equip_plan_info": {
+        "type": 1,
+        "game_default": {
+          "property_list": [
+            {
+              "id": 21103,
+              "name": "暴击伤害",
+              "full_name": "暴击伤害",
+              "system_id": 211,
+              "is_select": false
+            },
+            {
+              "id": 20103,
+              "name": "暴击率",
+              "full_name": "暴击率",
+              "system_id": 201,
+              "is_select": false
+            },
+            {
+              "id": 12102,
+              "name": "攻击力",
+              "full_name": "攻击力百分比",
+              "system_id": 121,
+              "is_select": false
+            }
+          ]
+        },
+        "cultivate_info": {
+          "name": "【0~1+1】专武零号安比养成方案",
+          "plan_id": "9403",
+          "is_delete": false,
+          "old_plan": false
+        },
+        "custom_info": {
+          "property_list": [
+            {
+              "id": 11103,
+              "name": "生命值",
+              "full_name": "生命值",
+              "system_id": 111,
+              "is_select": false
+            },
+            {
+              "id": 11102,
+              "name": "生命值",
+              "full_name": "生命值百分比",
+              "system_id": 111,
+              "is_select": false
+            },
+            {
+              "id": 12103,
+              "name": "攻击力",
+              "full_name": "攻击力",
+              "system_id": 121,
+              "is_select": false
+            },
+            {
+              "id": 12102,
+              "name": "攻击力",
+              "full_name": "攻击力百分比",
+              "system_id": 121,
+              "is_select": false
+            },
+            {
+              "id": 13103,
+              "name": "防御力",
+              "full_name": "防御力",
+              "system_id": 131,
+              "is_select": false
+            },
+            {
+              "id": 13102,
+              "name": "防御力",
+              "full_name": "防御力百分比",
+              "system_id": 131,
+              "is_select": false
+            },
+            {
+              "id": 20103,
+              "name": "暴击率",
+              "full_name": "暴击率",
+              "system_id": 201,
+              "is_select": false
+            },
+            {
+              "id": 21103,
+              "name": "暴击伤害",
+              "full_name": "暴击伤害",
+              "system_id": 211,
+              "is_select": false
+            },
+            {
+              "id": 31203,
+              "name": "异常精通",
+              "full_name": "异常精通",
+              "system_id": 312,
+              "is_select": false
+            },
+            {
+              "id": 23203,
+              "name": "穿透值",
+              "full_name": "穿透值",
+              "system_id": 232,
+              "is_select": false
+            }
+          ]
+        },
+        "valid_property_cnt": 29,
+        "plan_only_special_property": false,
+        "equip_rating": "ER_S_Plus",
+        "plan_effective_property_list": [
+          {
+            "id": 21103,
+            "name": "暴击伤害",
+            "full_name": "暴击伤害",
+            "system_id": 211,
+            "is_select": false
+          },
+          {
+            "id": 20103,
+            "name": "暴击率",
+            "full_name": "暴击率",
+            "system_id": 201,
+            "is_select": false
+          },
+          {
+            "id": 12102,
+            "name": "攻击力",
+            "full_name": "攻击力百分比",
+            "system_id": 121,
+            "is_select": false
+          }
+        ],
+        "equip_rating_score": 82.22
+      },
+      "us_full_name": "Soldier 0 - Anby",
+      "vertical_painting_color": "#F7940A",
+      "sub_element_type": 0,
+      "skin_list": [
+        {
+          "skin_id": 3113810,
+          "skin_name": "零号·安比·银心锡兵",
+          "skin_vertical_painting_url": "https://act-webstatic.mihoyo.com/game_record/zzzv2/role_vertical_painting/role_vertical_painting_1381.png",
+          "skin_square_url": "https://act-webstatic.mihoyo.com/game_record/zzzv2/role_square_avatar/role_square_avatar_1381.png",
+          "skin_hollow_icon_path": "https://act-webstatic.mihoyo.com/darkmatter/nap/prod_gf_cn/item_icon_u2a7le/36cfe4694cb5b9beaba46f98bf3d9081.png",
+          "skin_vertical_painting_color": "#F7940A",
+          "unlocked": true,
+          "rarity": "S",
+          "is_original": true
+        }
+      ],
+      "role_square_url": "https://act-webstatic.mihoyo.com/game_record/zzzv2/role_square_avatar/role_square_avatar_1381.png",
+      "awaken_state": "AwakenStateActivated",
+      "skill_awaken": {
+        "has_awaken_system": true,
+        "awaken_level": 6,
+        "awaken_max_level": 6,
+        "skill_awaken_items": [
+          {
+            "awaken_level": 1,
+            "level_show_name": "银白色的心 I",
+            "awaken_skill_items": [
+              {
+                "skill_type": 0,
+                "awaken_simple_info": "加强：[普通攻击：电击穿]",
+                "skill_items": [
+                  {
+                    "title": "普通攻击：电击穿",
+                    "text": "点按 <IconMap:Icon_Normal> 发动：\\n向前方进行至多五段斩击，造成<color=#2EB6FF>电属性伤害</color>；\\n第三段普通攻击会持续聚集敌人；\\n第四段攻击命中敌人后，连点或长按 <IconMap:Icon_Normal> 时，可以快速穿过前方敌人，最多重复发动5次。"
+                  }
+                ]
+              },
+              {
+                "skill_type": 2,
+                "awaken_simple_info": "加强：[闪避反击：地闪回击]",
+                "skill_items": [
+                  {
+                    "title": "闪避反击：地闪回击",
+                    "text": "触发<color=#FFFFFF>[极限闪避]</color>后，点按 <IconMap:Icon_Normal> 发动：\\n对前方敌人发动连续斩击，造成<color=#2EB6FF>电属性伤害</color>；命中敌人时获得15秒[电荷超载]状态，重复获得刷新持续时间；\\n[电荷超载]状态期间闪避性能提升，且发动[普通攻击]/[冲刺攻击]/[闪避反击]时敌方目标若拥有<color=#FFFFFF>[白雷]</color>，点按 <IconMap:Icon_Special> 可以随时打断当前招式并发动<color=#FFFFFF>[特殊技：苍光]</color>；\\n状态期间点按 <IconMap:Icon_SpecialReady> 时，若敌人未拥有<color=#FFFFFF>[白雷]</color>，能直接发动[强化特殊技：极雷断空]；\\n招式发动期间拥有无敌效果。"
+                  }
+                ]
+              },
+              {
+                "skill_type": 1,
+                "awaken_simple_info": "新增：[特殊技：苍光·临界]",
+                "skill_items": [
+                  {
+                    "title": "特殊技：苍光·临界",
+                    "text": "触发<color=#FFFFFF>[特殊技：雷殛]</color>伤害时：\\n若正在发动[强化特殊技：极雷断空]或[特殊技：苍光]，会在当前招式结束时自动发动<color=#FFFFFF>[特殊技：苍光·临界]</color>，连续斩击敌人造成多段<color=#2EB6FF>电属性伤害</color>，招式为<color=#FFFFFF>[追加攻击]</color>；\\n招式发动期间拥有无敌效果。"
+                  }
+                ]
+              },
+              {
+                "skill_type": 5,
+                "awaken_simple_info": "[核心被动：电位差]机制扩展，[额外能力：电极化]判定扩展",
+                "skill_items": [
+                  {
+                    "title": "核心被动：电位差",
+                    "text": "零号·安比对拥有<color=#FFFFFF>[银星]</color>标记的敌人造成的伤害提升<color=#2BAD00>25%</color>；敌方单位被施加<color=#FFFFFF>[银星]</color>标记后，受到的<color=#FFFFFF>[追加攻击]</color>暴击伤害额外提升，提升效果等同于零号·安比暴击伤害的<color=#2BAD00>30%</color>；[银星]标记期间，受到来自队友的<color=#FFFFFF>[追加攻击]</color>伤害会为敌方单位累积<color=#FFFFFF>[银星]</color>充能，该效果5秒内最多触发一次；\\n[银星]的[追加攻击]暴击伤害提升效果，额外提升零号·安比暴击伤害的5%；拥有<color=#FFFFFF>[白雷]</color>的敌方目标被击败时，会对最近的敌方目标发动<color=#FFFFFF>[特殊技：雷殛]</color>。"
+                  },
+                  {
+                    "title": "额外能力：电极化",
+                    "text": "队伍中存在<color=#FFFFFF>[击破]</color>或<color=#FFFFFF>[支援]</color>角色时触发：\\n零号·安比的暴击率提升10%；当前操作中的角色为零号·安比时，全队角色<color=#FFFFFF>[追加攻击]</color>对拥有<color=#FFFFFF>[银星]</color>标记的敌人造成的伤害提升25%；\\n零号·安比的<color=#FFFFFF>[连携技]</color>和<color=#FFFFFF>[终结技]</color>视为<color=#FFFFFF>[追加攻击]</color>伤害。"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "awaken_level": 2,
+            "level_show_name": "银白色的心 II",
+            "awaken_skill_items": [
+              {
+                "skill_type": 5,
+                "awaken_simple_info": "新增：[潜能觉醒：电脉冲]",
+                "skill_items": [
+                  {
+                    "title": "核心被动：电位差",
+                    "text": "零号·安比对拥有<color=#FFFFFF>[银星]</color>标记的敌人造成的伤害提升<color=#2BAD00>25%</color>；敌方单位被施加<color=#FFFFFF>[银星]</color>标记后，受到的<color=#FFFFFF>[追加攻击]</color>暴击伤害额外提升，提升效果等同于零号·安比暴击伤害的<color=#2BAD00>30%</color>；[银星]标记期间，受到来自队友的<color=#FFFFFF>[追加攻击]</color>伤害会为敌方单位累积<color=#FFFFFF>[银星]</color>充能，该效果5秒内最多触发一次；\\n[银星]的[追加攻击]暴击伤害提升效果，额外提升零号·安比暴击伤害的5%；拥有<color=#FFFFFF>[白雷]</color>的敌方目标被击败时，会对最近的敌方目标发动<color=#FFFFFF>[特殊技：雷殛]</color>。"
+                  },
+                  {
+                    "title": "额外能力：电极化",
+                    "text": "队伍中存在<color=#FFFFFF>[击破]</color>或<color=#FFFFFF>[支援]</color>角色时触发：\\n零号·安比的暴击率提升10%；当前操作中的角色为零号·安比时，全队角色<color=#FFFFFF>[追加攻击]</color>对拥有<color=#FFFFFF>[银星]</color>标记的敌人造成的伤害提升25%；\\n零号·安比的<color=#FFFFFF>[连携技]</color>和<color=#FFFFFF>[终结技]</color>视为<color=#FFFFFF>[追加攻击]</color>伤害。"
+                  },
+                  {
+                    "title": "潜能觉醒：电脉冲",
+                    "text": "[额外能力：电极化]中，全队角色<color=#FFFFFF>[追加攻击]</color>对拥有<color=#FFFFFF>[银星]</color>标记的敌人造成的伤害提升效果提升至<color=#2BAD00>34%</color>"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "awaken_level": 3,
+            "level_show_name": "银白色的心 III",
+            "awaken_skill_items": [
+              {
+                "skill_type": 5,
+                "awaken_simple_info": "加强：[潜能觉醒：电脉冲]",
+                "skill_items": [
+                  {
+                    "title": "核心被动：电位差",
+                    "text": "零号·安比对拥有<color=#FFFFFF>[银星]</color>标记的敌人造成的伤害提升<color=#2BAD00>25%</color>；敌方单位被施加<color=#FFFFFF>[银星]</color>标记后，受到的<color=#FFFFFF>[追加攻击]</color>暴击伤害额外提升，提升效果等同于零号·安比暴击伤害的<color=#2BAD00>30%</color>；[银星]标记期间，受到来自队友的<color=#FFFFFF>[追加攻击]</color>伤害会为敌方单位累积<color=#FFFFFF>[银星]</color>充能，该效果5秒内最多触发一次；\\n[银星]的[追加攻击]暴击伤害提升效果，额外提升零号·安比暴击伤害的5%；拥有<color=#FFFFFF>[白雷]</color>的敌方目标被击败时，会对最近的敌方目标发动<color=#FFFFFF>[特殊技：雷殛]</color>。"
+                  },
+                  {
+                    "title": "额外能力：电极化",
+                    "text": "队伍中存在<color=#FFFFFF>[击破]</color>或<color=#FFFFFF>[支援]</color>角色时触发：\\n零号·安比的暴击率提升10%；当前操作中的角色为零号·安比时，全队角色<color=#FFFFFF>[追加攻击]</color>对拥有<color=#FFFFFF>[银星]</color>标记的敌人造成的伤害提升25%；\\n零号·安比的<color=#FFFFFF>[连携技]</color>和<color=#FFFFFF>[终结技]</color>视为<color=#FFFFFF>[追加攻击]</color>伤害。"
+                  },
+                  {
+                    "title": "潜能觉醒：电脉冲",
+                    "text": "[额外能力：电极化]中，全队角色<color=#FFFFFF>[追加攻击]</color>对拥有<color=#FFFFFF>[银星]</color>标记的敌人造成的伤害提升效果提升至<color=#2BAD00>38%</color>"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "awaken_level": 4,
+            "level_show_name": "银白色的心 IV",
+            "awaken_skill_items": [
+              {
+                "skill_type": 5,
+                "awaken_simple_info": "加强：[潜能觉醒：电脉冲]",
+                "skill_items": [
+                  {
+                    "title": "核心被动：电位差",
+                    "text": "零号·安比对拥有<color=#FFFFFF>[银星]</color>标记的敌人造成的伤害提升<color=#2BAD00>25%</color>；敌方单位被施加<color=#FFFFFF>[银星]</color>标记后，受到的<color=#FFFFFF>[追加攻击]</color>暴击伤害额外提升，提升效果等同于零号·安比暴击伤害的<color=#2BAD00>30%</color>；[银星]标记期间，受到来自队友的<color=#FFFFFF>[追加攻击]</color>伤害会为敌方单位累积<color=#FFFFFF>[银星]</color>充能，该效果5秒内最多触发一次；\\n[银星]的[追加攻击]暴击伤害提升效果，额外提升零号·安比暴击伤害的5%；拥有<color=#FFFFFF>[白雷]</color>的敌方目标被击败时，会对最近的敌方目标发动<color=#FFFFFF>[特殊技：雷殛]</color>。"
+                  },
+                  {
+                    "title": "额外能力：电极化",
+                    "text": "队伍中存在<color=#FFFFFF>[击破]</color>或<color=#FFFFFF>[支援]</color>角色时触发：\\n零号·安比的暴击率提升10%；当前操作中的角色为零号·安比时，全队角色<color=#FFFFFF>[追加攻击]</color>对拥有<color=#FFFFFF>[银星]</color>标记的敌人造成的伤害提升25%；\\n零号·安比的<color=#FFFFFF>[连携技]</color>和<color=#FFFFFF>[终结技]</color>视为<color=#FFFFFF>[追加攻击]</color>伤害。"
+                  },
+                  {
+                    "title": "潜能觉醒：电脉冲",
+                    "text": "[额外能力：电极化]中，全队角色<color=#FFFFFF>[追加攻击]</color>对拥有<color=#FFFFFF>[银星]</color>标记的敌人造成的伤害提升效果提升至<color=#2BAD00>42%</color>"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "awaken_level": 5,
+            "level_show_name": "银白色的心 V",
+            "awaken_skill_items": [
+              {
+                "skill_type": 5,
+                "awaken_simple_info": "加强：[潜能觉醒：电脉冲]",
+                "skill_items": [
+                  {
+                    "title": "核心被动：电位差",
+                    "text": "零号·安比对拥有<color=#FFFFFF>[银星]</color>标记的敌人造成的伤害提升<color=#2BAD00>25%</color>；敌方单位被施加<color=#FFFFFF>[银星]</color>标记后，受到的<color=#FFFFFF>[追加攻击]</color>暴击伤害额外提升，提升效果等同于零号·安比暴击伤害的<color=#2BAD00>30%</color>；[银星]标记期间，受到来自队友的<color=#FFFFFF>[追加攻击]</color>伤害会为敌方单位累积<color=#FFFFFF>[银星]</color>充能，该效果5秒内最多触发一次；\\n[银星]的[追加攻击]暴击伤害提升效果，额外提升零号·安比暴击伤害的5%；拥有<color=#FFFFFF>[白雷]</color>的敌方目标被击败时，会对最近的敌方目标发动<color=#FFFFFF>[特殊技：雷殛]</color>。"
+                  },
+                  {
+                    "title": "额外能力：电极化",
+                    "text": "队伍中存在<color=#FFFFFF>[击破]</color>或<color=#FFFFFF>[支援]</color>角色时触发：\\n零号·安比的暴击率提升10%；当前操作中的角色为零号·安比时，全队角色<color=#FFFFFF>[追加攻击]</color>对拥有<color=#FFFFFF>[银星]</color>标记的敌人造成的伤害提升25%；\\n零号·安比的<color=#FFFFFF>[连携技]</color>和<color=#FFFFFF>[终结技]</color>视为<color=#FFFFFF>[追加攻击]</color>伤害。"
+                  },
+                  {
+                    "title": "潜能觉醒：电脉冲",
+                    "text": "[额外能力：电极化]中，全队角色<color=#FFFFFF>[追加攻击]</color>对拥有<color=#FFFFFF>[银星]</color>标记的敌人造成的伤害提升效果提升至<color=#2BAD00>46%</color>"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "awaken_level": 6,
+            "level_show_name": "银白色的心 VI",
+            "awaken_skill_items": [
+              {
+                "skill_type": 5,
+                "awaken_simple_info": "加强：[潜能觉醒：电脉冲]",
+                "skill_items": [
+                  {
+                    "title": "核心被动：电位差",
+                    "text": "零号·安比对拥有<color=#FFFFFF>[银星]</color>标记的敌人造成的伤害提升<color=#2BAD00>25%</color>；敌方单位被施加<color=#FFFFFF>[银星]</color>标记后，受到的<color=#FFFFFF>[追加攻击]</color>暴击伤害额外提升，提升效果等同于零号·安比暴击伤害的<color=#2BAD00>30%</color>；[银星]标记期间，受到来自队友的<color=#FFFFFF>[追加攻击]</color>伤害会为敌方单位累积<color=#FFFFFF>[银星]</color>充能，该效果5秒内最多触发一次；\\n[银星]的[追加攻击]暴击伤害提升效果，额外提升零号·安比暴击伤害的5%；拥有<color=#FFFFFF>[白雷]</color>的敌方目标被击败时，会对最近的敌方目标发动<color=#FFFFFF>[特殊技：雷殛]</color>。"
+                  },
+                  {
+                    "title": "额外能力：电极化",
+                    "text": "队伍中存在<color=#FFFFFF>[击破]</color>或<color=#FFFFFF>[支援]</color>角色时触发：\\n零号·安比的暴击率提升10%；当前操作中的角色为零号·安比时，全队角色<color=#FFFFFF>[追加攻击]</color>对拥有<color=#FFFFFF>[银星]</color>标记的敌人造成的伤害提升25%；\\n零号·安比的<color=#FFFFFF>[连携技]</color>和<color=#FFFFFF>[终结技]</color>视为<color=#FFFFFF>[追加攻击]</color>伤害。"
+                  },
+                  {
+                    "title": "潜能觉醒：电脉冲",
+                    "text": "[额外能力：电极化]中，全队角色<color=#FFFFFF>[追加攻击]</color>对拥有<color=#FFFFFF>[银星]</color>标记的敌人造成的伤害提升效果提升至<color=#2BAD00>50%</color>"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "avatar_wiki": {
+    "1581": "https://baike.mihoyo.com/zzz/wiki/content/2076/detail?bbs_presentation_style=fullscreen"
+  },
+  "equip_wiki": {},
+  "weapon_wiki": {
+    "14158": "https://baike.mihoyo.com/zzz/wiki/content/2109/detail?bbs_presentation_style=fullscreen"
+  },
+  "strategy_wiki": {
+    "1581": "https://baike.mihoyo.com/zzz/wiki/content/2118/detail?bbs_presentation_style=fullscreen"
+  },
+  "cultivate_index": {
+    "1581": "https://act.mihoyo.com/zzz/event/character-builder/index.html?game_biz=nap_cn&mhy_auth_required=1&mhy_presentation_style=fullscreen&utm_source=bbs&utm_medium=zzz&utm_campaign=zj-char#/?avatar_id=1581"
+  },
+  "cultivate_equip": {
+    "1581": "https://act.mihoyo.com/zzz/event/character-builder/index.html?game_biz=nap_cn&mhy_auth_required=1&mhy_presentation_style=fullscreen&utm_source=bbs&utm_medium=zzz&utm_campaign=zj-drive#/?avatar_id=1581"
+  }
+}

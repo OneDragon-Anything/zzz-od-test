@@ -1,14 +1,13 @@
 import os
 
 import pytest
-
 from test.conftest import TestContext
 from test_push_channel_utils import create_test_image
 
 
 class TestWorkWeixin:
 
-    @pytest.mark.requires_secrets
+    @pytest.mark.requires_secrets('PUSH_WORK_WEIXIN_KEY')
     def test_push(self, test_context: TestContext):
         channel_id = 'QYWX'
         push_config = test_context.push_service.push_config

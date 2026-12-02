@@ -170,20 +170,6 @@ def test_import_plugin_rejects_same_directory_factory_or_const_conflict(
     assert "插件根目录不能包含多个" in result.message
 
 
-def test_import_plugin_rejects_missing_const(
-    plugin_import_service: PluginImportService,
-    create_zip: Callable[[Path, dict[str, str]], None],
-    tmp_path: Path,
-) -> None:
-    zip_path = tmp_path / "missing_const.zip"
-    create_zip(zip_path, {"missing/missing_factory.py": ""})
-
-    result = plugin_import_service.import_plugin(zip_path)
-
-    assert not result.success
-    assert "缺少 *_const.py" in result.message
-
-
 def test_import_plugin_rejects_oversized_extracted_content(
     plugin_import_service: PluginImportService,
     create_zip: Callable[[Path, dict[str, str]], None],

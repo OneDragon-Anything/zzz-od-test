@@ -1,0 +1,4 @@
+# 慢速名单。每行写一条用例的节点路径后缀；节点路径以某一行结尾的用例，会被打上 slow 标记。
+# 准入门槛：单条用例实测 2 秒及以上。
+# 维护命令：uv run --env-file .env pytest zzz-od-test/ -q --durations=300 --durations-min=1.0
+# 名单还没有回填，现在是空的。回填之前，-m "not slow" 等于不过滤。

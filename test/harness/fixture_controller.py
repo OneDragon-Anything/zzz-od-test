@@ -4,32 +4,40 @@
 本模块提供两类能力：
 
 1. :class:`FixtureController` —— 继承现有 ``MockController``，充当“反应式假游戏”：
-   按剧本（phase 列表）在多帧间推进，记录所有 click/input 动作，供多节点 op
+   按剧本（phase 列表）在多帧间推进，记录所有 click / 输入 / 按键动作，供多节点 op
    跑完整 ``execute()`` 循环。
 2. :class:`WatchdogOperationMixin` —— 测试专用看门狗，覆盖 ``_execute_one_round``
    计总轮次，超阈值即置 ``_run_state=STOP``（框架的 WAIT 段无轮次上限）。
 
-以及两个辅助：
+以及三个辅助：
 
 - :func:`enter_running_state` —— 建立 op 执行前的运行态前置（``is_context_stop``
   默认 True 会让 op 首轮即退出）。
 - :func:`reset_running_state` —— ``finally`` 中复位运行态 + 清理 event_bus 监听。
+- :func:`fast_sleep` —— 流程测试里把 op 框架的等待变成只记录、不真睡。
 """
 
 from __future__ import annotations
 
+import sys
 import time
-from typing import TYPE_CHECKING
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Any
 
 from cv2.typing import MatLike
 
+import one_dragon.base.operation.operation as operation_module
 from one_dragon.base.geometry.point import Point
 from one_dragon.base.operation.application.application_run_context import (
     ApplicationRunContextStateEnum,
 )
+from one_dragon.envs.env_config import ScreenshotMethodEnum
 from test.conftest import MockController
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from types import ModuleType
+
     from test.conftest import TestContext
 
 
@@ -39,27 +47,36 @@ if TYPE_CHECKING:
 
 
 class _FakeKeyboard:
-    """pynput ``keyboard.Controller`` 的空实现，仅保留 ``type``。"""
+    """pynput ``keyboard.Controller`` 的空实现：``type`` 把文本追加到给定的列表，供断言输入了什么。"""
+
+    def __init__(self, recorder: list[str]) -> None:
+        self._recorder: list[str] = recorder
 
     def type(self, text: str) -> None:  # noqa: A003 - 对齐 pynput 接口名
-        pass
+        self._recorder.append(text)
 
 
 class _FakeKeyboardMouse:
     """``KeyboardMouseController`` 的空实现。"""
 
-    def __init__(self) -> None:
-        self.keyboard: _FakeKeyboard = _FakeKeyboard()
+    def __init__(self, recorder: list[str]) -> None:
+        self.keyboard: _FakeKeyboard = _FakeKeyboard(recorder)
 
     def reset(self) -> None:
         pass
 
 
 class _FakeBtnController:
-    """``PcButtonController`` 的空实现，仅保留 ``tap`` 等按键接口。"""
+    """``PcButtonController`` 的空实现，仅保留 ``tap`` 等按键接口。
+
+    ``tap`` 把键名追加到给定的列表，供断言 op 按了什么键。``press`` 和 ``release`` 不记录。
+    """
+
+    def __init__(self, recorder: list[str]) -> None:
+        self._recorder: list[str] = recorder
 
     def tap(self, key: str) -> None:
-        pass
+        self._recorder.append(key)
 
     def press(self, key: str, press_time: float | None = None) -> None:
         pass
@@ -72,6 +89,20 @@ class _FakeBtnController:
 
     def reset(self) -> None:
         pass
+
+
+class _FakeScreenshotController:
+    """``PcScreenshotController`` 的最小替身：只记录被设置的截图方式。
+
+    ``init_screenshot`` 的返回值照真控制器的约定：成功时返回最终生效的方式名。假的永远成功。
+    """
+
+    def __init__(self, recorder: list[str]) -> None:
+        self._recorder: list[str] = recorder
+
+    def init_screenshot(self, method: str) -> str | None:
+        self._recorder.append(method)
+        return method
 
 
 class _FakeGameWin:
@@ -104,8 +135,9 @@ class FixtureController(MockController):
 
     - 多帧推进（phase 列表 + exit 条件）；
     - 补全 op 会触达的 stub 面（keyboard_controller/btn_controller/game_win/drag_to）；
+    - 带 ``screenshot_method`` 和假的 ``screenshot_controller``，对应真控制器的两样；
     - ``is_game_window_ready = True``，绕过框架注入的“检测游戏窗口→打开游戏”前置链；
-    - 记录所有 click pos / input 文本，供断言。
+    - 记录所有 click 位置、输入文本、按键，供断言。
     """
 
     def __init__(
@@ -113,6 +145,7 @@ class FixtureController(MockController):
         ctx: TestContext,
         standard_width: int = 1920,
         standard_height: int = 1080,
+        screenshot_method: str = ScreenshotMethodEnum.AUTO.value.value,
     ) -> None:
         MockController.__init__(
             self,
@@ -121,19 +154,29 @@ class FixtureController(MockController):
             standard_height=standard_height,
         )
         self.ctx: TestContext = ctx
+        # 默认取「自动」，不读本机的环境配置。测试要用别的方式，构造时传。
+        self.screenshot_method: str = screenshot_method
 
         # 剧本与推进状态
         self._phases: list[dict] = []
         self._phase_idx: int = 0
         self._poll_count: int = 0
+        # 帧解码缓存，键是 (画面名, 子态)。返回同一个数组对象，生产识别服务按对象身份做的
+        # 帧内缓存才能命中：每次重新解码都是新对象，缓存永远不命中。
+        self._frame_cache: dict[tuple[str, str], MatLike] = {}
 
         # 动作记录（供测试断言）
         self.recorded_clicks: list[Point] = []
         self.recorded_inputs: list[str] = []
+        self.recorded_btn_taps: list[str] = []
+        self.recorded_screenshot_methods: list[str] = []
 
         # MockController 缺失、但 op 会触达的子对象
-        self.keyboard_controller: _FakeKeyboardMouse = _FakeKeyboardMouse()
-        self.btn_controller: _FakeBtnController = _FakeBtnController()
+        self.keyboard_controller: _FakeKeyboardMouse = _FakeKeyboardMouse(self.recorded_inputs)
+        self.btn_controller: _FakeBtnController = _FakeBtnController(self.recorded_btn_taps)
+        self.screenshot_controller: _FakeScreenshotController = _FakeScreenshotController(
+            self.recorded_screenshot_methods
+        )
         self.game_win: _FakeGameWin = _FakeGameWin()
 
     # ----------------------------- 剧本管理 ----------------------------- #
@@ -145,6 +188,7 @@ class FixtureController(MockController):
         self._poll_count = 0
         self.recorded_clicks.clear()
         self.recorded_inputs.clear()
+        self.recorded_btn_taps.clear()
 
     @property
     def phase_idx(self) -> int:
@@ -152,10 +196,14 @@ class FixtureController(MockController):
 
     @property
     def current_frame(self) -> MatLike:
-        """当前 phase 对应的存档截图。"""
+        """当前 phase 对应的存档截图，同一张只解码一次。"""
         phase = self._phases[self._phase_idx]
         screen_name, state = phase['frame']
-        return self.ctx.load_screen(screen_name, state)
+        cached = self._frame_cache.get((screen_name, state))
+        if cached is None:
+            cached = self.ctx.load_screen(screen_name, state)
+            self._frame_cache[(screen_name, state)] = cached
+        return cached
 
     # ----------------------------- 框架接口 ----------------------------- #
 
@@ -163,6 +211,21 @@ class FixtureController(MockController):
     def is_game_window_ready(self) -> bool:
         """恒为 True：绕过“检测游戏窗口→打开游戏”前置链（§4.5）。"""
         return True
+
+    # 真控制器有、``MockController`` 没有的几个顶层方法。op 走到按键分支时调不到会报
+    # ``AttributeError``，被框架的异常处理吞成重试，测试可能照样绿。这里补上，转发给假的按键控制器。
+
+    def btn_tap(self, key: str) -> None:
+        self.btn_controller.tap(key)
+
+    def btn_press(self, key: str, press_time: float | None = None) -> None:
+        self.btn_controller.press(key, press_time)
+
+    def btn_release(self, key: str) -> None:
+        self.btn_controller.release(key)
+
+    def active_window(self) -> None:
+        pass
 
     def screenshot(self, independent: bool = False) -> tuple[float, MatLike]:
         """返回当前 phase 的帧，并按 ``on_polls`` 推进。"""
@@ -364,9 +427,71 @@ def reset_running_state(ctx: TestContext, op: object) -> None:
     ctx.run_context.event_bus.unlisten_all_event(op)  # noqa: SLF001
 
 
+# --------------------------------------------------------------------------- #
+# 跳过等待：流程测试的时间加速器
+# --------------------------------------------------------------------------- #
+
+
+class _NoSleepTimeProxy:
+    """``time`` 模块的替身：``sleep`` 只记录、不真睡，其余属性透传真模块。
+
+    轮次计时用的 ``time()``、``monotonic()`` 仍然是真值，计时语义不变，只是不再真实等待。
+    换的是各个模块里的 ``time`` 引用，全局的 ``time`` 模块不动，线程同步那些真实等待不受影响。
+    """
+
+    def __init__(self, real_module: ModuleType, skipped: list[float]) -> None:
+        self._real_module: ModuleType = real_module
+        self.skipped: list[float] = skipped
+
+    def sleep(self, seconds: float) -> None:
+        """记录被跳过的等待时长，不真正睡眠。"""
+        self.skipped.append(seconds)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._real_module, name)
+
+
+@contextmanager
+def fast_sleep(op: object | None = None) -> Iterator[list[float]]:
+    """流程测试里把 op 的等待变成只记录、不真睡。
+
+    op 框架的点击前等待、轮次后等待，是给真机等画面切换用的。测试里画面是假的，点了就切，
+    这些等待纯属空等。做法：把 ``one_dragon.base.operation.operation`` 模块里的 ``time`` 换成替身。
+
+    Args:
+        op: 被测 op，可以不传。传了会顺着它的继承链，把各个类所在模块里的 ``time`` 也换成替身。
+            op 模块里直接 ``import time`` 写的等待，只有传了 op 才跳得过。
+
+    Yields:
+        被跳过的等待时长列表。
+    """
+    skipped: list[float] = []
+
+    # 框架模块和 op 类族的模块登记在同一张表里，退出时逆序还原。
+    saved: list[tuple[ModuleType, ModuleType]] = [(operation_module, operation_module.time)]
+    operation_module.time = _NoSleepTimeProxy(saved[0][1], skipped)
+
+    if op is not None:
+        for klass in type(op).__mro__:
+            mod = sys.modules.get(getattr(klass, '__module__', None))
+            if mod is None or mod is operation_module or not hasattr(mod, 'time'):
+                continue
+            if any(mod is saved_mod for saved_mod, _ in saved):
+                continue
+            saved.append((mod, mod.time))
+            mod.time = _NoSleepTimeProxy(mod.time, skipped)
+
+    try:
+        yield skipped
+    finally:
+        for mod, orig_time in reversed(saved):
+            mod.time = orig_time
+
+
 __all__ = [
     'FixtureController',
     'WatchdogOperationMixin',
     'enter_running_state',
     'reset_running_state',
+    'fast_sleep',
 ]

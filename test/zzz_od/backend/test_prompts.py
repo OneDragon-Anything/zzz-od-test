@@ -1,7 +1,7 @@
 """prompts 模块引导内容的单元测试(instructions / guide mode 分流)。
 
 覆盖三通道的内容正确性:
-- ``render_instructions``:server 级共通操作哲学(握手注入客户端 system prompt)。
+- ``render_instructions``:server 级跨工具全局口径(握手注入客户端 system prompt)。
 - ``list_prompt_guides`` / ``render_prompt_guide``:help 目录 + 模式分流(user/dev)。
 """
 
@@ -12,16 +12,17 @@ from zzz_od.backend.mcp.prompts import (
 )
 
 
-# ===== instructions(server 级共通操作哲学)=====
+# ===== instructions(server 级跨工具全局口径)=====
 
-def test_instructions_non_empty_with_key_phrases() -> None:
-    """render_instructions 非空,含共通操作哲学关键短语(三件套/工具分类/pc_alt/dev 指针)。"""
+def test_instructions_global_caliber_only() -> None:
+    """render_instructions 只放跨工具全局口径(1920*1080 坐标系 + 矩形格式),
+    不含操作哲学(操作指引归 tool 描述与 usage guide,对齐 SR 终态口径)。"""
     text = render_instructions()
     assert isinstance(text, str) and len(text) > 0
-    assert '操作三件套' in text                       # 核心循环
-    assert 'analyze_screen' in text and 'run_operation' in text   # 工具分类
-    assert 'pc_alt' in text                          # 实机约束
-    assert 'zzz_dev_validate_op' in text             # dev guide 指针
+    assert '1920*1080' in text                        # 坐标系全局口径
+    assert '(x1, y1, x2, y2)' in text                 # 矩形格式全局口径
+    assert '操作三件套' not in text                   # 操作哲学不进 instructions(设计裁定)
+    assert 'zzz_dev_validate_op' not in text          # guide 指针不进 instructions
 
 
 # ===== guide mode 分流(user/dev)=====
