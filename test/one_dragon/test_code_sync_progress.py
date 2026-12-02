@@ -71,6 +71,8 @@ def test_python_launcher_fetch_latest_code_passes_progress_callback(
         git_service=git_service,
     )
 
+    # fetch 流程会真的给共享日志器挂文件处理器,不桩会污染后续测试的日志约定(test_test_infra)
+    monkeypatch.setattr(python_launcher, '_configure_runtime_logger', lambda: None)
     monkeypatch.setattr(
         python_launcher,
         'print_message',
