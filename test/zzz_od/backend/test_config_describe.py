@@ -1,20 +1,22 @@
 """describe_config + list_app_configs 单测。
 
 mock backend/ctx/config,验证 schema 组装正确(set_fields/ro/list_fields/add_example/enum options)。
+返回口径(od-dev-write-backend skill §2.5):两件都是观察类,分别返回 ``ConfigSchemaOut`` /
+``ConfigListOut``,不带 ``ok`` 信封、``app_id`` 回显与 ``note`` 引导句(引导句已落
+``set_fields`` / ``ro_fields`` 的 outputSchema 字段描述)。
 """
 import asyncio
 from unittest.mock import MagicMock
 
 from one_dragon.base.config.config_item import ConfigItem
-
 from zzz_od.backend.config_router import (
-    _build_set_fields,
-    _build_list_fields,
-    _enum_options,
-    _ro_item_fields_for,
     RouterEntry,
+    _build_list_fields,
+    _build_set_fields,
+    _enum_options,
 )
 from zzz_od.backend.mcp.config_app import make_describe_config, make_list_app_configs
+from zzz_od.backend.schemas import ConfigListOut, ConfigSchemaOut
 
 
 def test_enum_options_value_not_label():
@@ -32,18 +34,18 @@ def test_list_app_configs_returns_all():
     backend = MagicMock()
     tool = make_list_app_configs(backend)
     result = asyncio.run(tool())
-    assert result['ok'] is True
-    app_ids = [c['app_id'] for c in result['configs']]
+    assert isinstance(result, ConfigListOut)
+    app_ids = [c['app_id'] for c in result.configs]
     assert 'charge_plan' in app_ids
     assert '_group' in app_ids
     # _group item_kind=dict
-    group = [c for c in result['configs'] if c['app_id'] == '_group'][0]
+    group = [c for c in result.configs if c['app_id'] == '_group'][0]
     assert group['item_kind'] == 'dict'
     # standalone_app item_kind=str
-    sa = [c for c in result['configs'] if c['app_id'] == 'standalone_app'][0]
+    sa = [c for c in result.configs if c['app_id'] == 'standalone_app'][0]
     assert sa['item_kind'] == 'str'
     # charge_plan item_kind=dataclass
-    cp = [c for c in result['configs'] if c['app_id'] == 'charge_plan'][0]
+    cp = [c for c in result.configs if c['app_id'] == 'charge_plan'][0]
     assert cp['item_kind'] == 'dataclass'
 
 
@@ -86,10 +88,9 @@ def test_build_list_fields_add_example_filters_ro():
     assert 'category_name' in example
 
 
-def test_describe_config_charge_plan_schema():
-    """describe_config(charge_plan) 返回 set_fields + ro + list_fields + enum options。"""
+def test_describe_config_charge_plan_schema(monkeypatch):
+    """describe_config(charge_plan) 返回 ConfigSchemaOut:set_fields + ro + list_fields + enum options。"""
     from zzz_od.backend.config_router import get_entry
-    from zzz_od.application.charge_plan.charge_plan_config import RestoreChargeEnum
 
     config = MagicMock()
     config.data = {'loop': True, 'restore_charge': '不使用'}
@@ -104,34 +105,35 @@ def test_describe_config_charge_plan_schema():
     backend = MagicMock()
     backend.ctx = ctx
 
-    # mock get_config 返回 mock config
+    # mock get_config 返回 mock config。entry 是路由表里的模块级缓存对象,
+    # 直接赋值会泄漏到后续用例,须经 monkeypatch(用例结束自动还原)
     entry = get_entry('charge_plan')
-    entry.get_config = lambda c, i, g: config
+    monkeypatch.setattr(entry, 'get_config', lambda c, i, g: config)
 
     tool = make_describe_config(backend)
     result = asyncio.run(tool('charge_plan'))
 
-    assert result['ok'] is True
-    assert result['description'] == '体力计划配置'
+    assert isinstance(result, ConfigSchemaOut)
+    assert result.description == '体力计划配置'
 
     # set_fields 含 loop/restore_charge,不含 skip_plan
-    set_names = [f['name'] for f in result['set_fields']]
+    set_names = [f['name'] for f in result.set_fields]
     assert 'loop' in set_names
     assert 'restore_charge' in set_names
     assert 'skip_plan' not in set_names
 
     # restore_charge 有 enum options({label, value})
-    rc = [f for f in result['set_fields'] if f['name'] == 'restore_charge'][0]
+    rc = [f for f in result.set_fields if f['name'] == 'restore_charge'][0]
     assert 'options' in rc
     assert len(rc['options']) == 4  # NONE/BACKUP_ONLY/ETHER_ONLY/BOTH
     assert rc['options'][0] == {'label': '不使用', 'value': '不使用'}
 
     # ro_fields 含 skip_plan
-    assert 'skip_plan' in result['ro_fields']
+    assert 'skip_plan' in result.ro_fields
 
     # list_fields 有 plan_list + item_fields + add_example
-    assert len(result['list_fields']) == 1
-    lf = result['list_fields'][0]
+    assert len(result.list_fields) == 1
+    lf = result.list_fields[0]
     assert lf['name'] == 'plan_list'
     assert lf['item_kind'] == 'dataclass'
     assert 'add_example' in lf

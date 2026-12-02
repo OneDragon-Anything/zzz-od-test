@@ -1,13 +1,23 @@
 """ZzzBackendContext 生命周期与就绪校验的单元测试。
 
 测试使用 MagicMock 伪造 ZContext，避免触发真实的 onnx 模型加载。
+
+错误通道口径（od-dev-write-backend skill §2.5）：失败走异常、不占返回结构——
+``analyze`` 各失败分支 raise ``AnalyzeScreenError``，返回的 ``AnalyzeScreenResult``
+无 ``success`` / ``error`` 字段；``stop`` 返回 ``RunStopResult``（无运行时
+``stopped=False`` 是幂等正常结果）。
 """
 
 from unittest.mock import MagicMock
 
 import pytest
 
-from zzz_od.backend.backend_context import BackendNotReadyError, ZzzBackendContext
+from zzz_od.backend.backend_context import (
+    AnalyzeScreenError,
+    BackendNotReadyError,
+    RunStopResult,
+    ZzzBackendContext,
+)
 
 
 def _backend(ready: bool = True, controller: MagicMock | None = None) -> ZzzBackendContext:
@@ -103,21 +113,19 @@ def test_analyze_maps_ocr_results() -> None:
     ctx.ocr_service.get_ocr_result_list.return_value = [r1, r2]
     backend = ZzzBackendContext(ctx)
     result = backend.analyze()
-    assert result.success is True
     assert [t.text for t in result.ocr_texts] == ["体力", "设定"]
     assert result.ocr_texts[0].width == 3
-    assert result.vision_hint is not None  # success 时带能力边界提示
+    assert result.vision_hint is not None  # 成功返回恒带能力边界提示
 
 
-def test_analyze_returns_error_when_screenshot_none() -> None:
+def test_analyze_raises_when_screenshot_none() -> None:
+    """截图返回 None → raise AnalyzeScreenError(文案「截图失败」),不返回 error dict。"""
     controller = MagicMock()
     controller.is_game_window_ready = True
     controller.get_screenshot.return_value = None
     backend = _backend(ready=True, controller=controller)
-    result = backend.analyze()
-    assert result.success is False
-    assert "截图失败" in (result.error or "")
-    assert result.vision_hint is None  # 失败时不带提示
+    with pytest.raises(AnalyzeScreenError, match='截图失败'):
+        backend.analyze()
 
 
 def test_analyze_returns_screens_and_writes_back_on_precise(monkeypatch) -> None:
@@ -137,7 +145,6 @@ def test_analyze_returns_screens_and_writes_back_on_precise(monkeypatch) -> None
     backend.ctx.ocr_service.get_ocr_result_list.return_value = []
 
     result = backend.analyze()
-    assert result.success is True
     assert len(result.screens) == 1
     assert result.screens[0].is_precise is True
     # 回写
@@ -159,13 +166,12 @@ def test_analyze_no_precise_does_not_write_back(monkeypatch) -> None:
     backend.ctx.ocr_service.get_ocr_result_list.return_value = []
 
     result = backend.analyze()
-    assert result.success is True
     assert result.screens[0].is_precise is False
     backend.ctx.screen_loader.update_current_screen_name.assert_not_called()
 
 
 def test_analyze_exception_no_writeback(monkeypatch) -> None:
-    """匹配中途异常 → success=False, screens=[], 不回写。"""
+    """匹配中途异常 → raise AnalyzeScreenError(原因带进文案),不回写。"""
     import zzz_od.backend.backend_context as bc
 
     controller = MagicMock()
@@ -177,10 +183,8 @@ def test_analyze_exception_no_writeback(monkeypatch) -> None:
         raise RuntimeError('ocr boom')
     monkeypatch.setattr(bc, 'find_screen_matches', boom)
 
-    result = backend.analyze()
-    assert result.success is False
-    assert result.screens == []
-    assert result.error is not None
+    with pytest.raises(AnalyzeScreenError, match='ocr boom'):
+        backend.analyze()
     backend.ctx.screen_loader.update_current_screen_name.assert_not_called()
 
 
@@ -224,13 +228,15 @@ def test_query_status_delegates_to_run_slot() -> None:
 
 
 def test_stop_delegates_to_run_slot() -> None:
-    """stop 应封装 run_slot._stop，无运行时返回 {stopped: False, error}。"""
+    """stop 把 run_slot._stop 的 (stopped, source) 封装成 RunStopResult:无运行 stopped=False 且 source=None。"""
     backend = _backend(ready=True)
     backend.run_slot = MagicMock()
     backend.run_slot._stop.return_value = (False, None)
 
-    assert backend.stop() == {"stopped": False, "error": "当前无运行"}
-    backend.run_slot._stop.assert_called_once()
+    assert backend.stop() == RunStopResult(stopped=False, source=None)
+    backend.run_slot._stop.return_value = (True, 'mcp')
+    assert backend.stop() == RunStopResult(stopped=True, source='mcp')
+    assert backend.run_slot._stop.call_count == 2
 
 
 def test_run_standalone_app_rejects_unregistered_app() -> None:
@@ -478,7 +484,6 @@ def test_analyze_save_image_persists_and_returns_path(monkeypatch) -> None:
     ctx.ocr_service.get_ocr_result_list.return_value = []
     backend = ZzzBackendContext(ctx)
     result = backend.analyze(save_image=True)
-    assert result.success is True
     assert result.screenshot_path == '/tmp/fake_screenshot.png'
     assert len(saved_args) == 1
 
@@ -498,7 +503,6 @@ def test_analyze_save_image_false_does_not_persist(monkeypatch) -> None:
     ctx.ocr_service.get_ocr_result_list.return_value = []
     backend = ZzzBackendContext(ctx)
     result = backend.analyze()
-    assert result.success is True
     assert result.screenshot_path is None
     assert called == []
 
@@ -519,24 +523,23 @@ def test_analyze_offline_ignores_save_image(monkeypatch, tmp_path) -> None:
     ctx.ocr_service.get_ocr_result_list.return_value = []
     backend = ZzzBackendContext(ctx)
     result = backend.analyze(screenshot=str(img_path), save_image=True)
-    assert result.success is True
     assert result.screenshot_path is None
     assert called == []
 
 
 def test_analyze_save_image_capture_fails_no_path() -> None:
-    """实时捕获失败(get_screenshot None)→ success=False,screenshot_path=None。"""
+    """实时捕获失败(get_screenshot None)→ raise AnalyzeScreenError;未落盘,文案不带「截图已落盘」现场。"""
     controller = MagicMock()
     controller.is_game_window_ready = True
     controller.get_screenshot.return_value = None
     backend = _backend(ready=True, controller=controller)
-    result = backend.analyze(save_image=True)
-    assert result.success is False
-    assert result.screenshot_path is None
+    with pytest.raises(AnalyzeScreenError, match='截图失败') as exc_info:
+        backend.analyze(save_image=True)
+    assert '截图已落盘' not in str(exc_info.value)
 
 
-def test_analyze_save_image_then_ocr_fail_returns_path(monkeypatch) -> None:
-    """存盘成功但后续 OCR 异常 → success=False, screenshot_path 仍回传(排障)。"""
+def test_analyze_save_image_then_ocr_fail_reports_path(monkeypatch) -> None:
+    """存盘成功但后续 OCR 异常 → raise AnalyzeScreenError,文案带已落盘截图路径(排障现场)。"""
     import numpy as np
 
     import zzz_od.backend.backend_context as bc
@@ -550,7 +553,6 @@ def test_analyze_save_image_then_ocr_fail_returns_path(monkeypatch) -> None:
     ctx.controller = controller
     ctx.ocr_service.get_ocr_result_list.side_effect = RuntimeError('ocr boom')
     backend = ZzzBackendContext(ctx)
-    result = backend.analyze(save_image=True)
-    assert result.success is False
-    assert result.screenshot_path == '/tmp/fake.png'
-    assert result.error is not None
+    with pytest.raises(AnalyzeScreenError, match='ocr boom') as exc_info:
+        backend.analyze(save_image=True)
+    assert '/tmp/fake.png' in str(exc_info.value)

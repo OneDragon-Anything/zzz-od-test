@@ -10,7 +10,7 @@ from one_dragon.base.operation.application.application_run_context import (
 )
 from one_dragon.base.operation.operation_base import OperationResult
 from zzz_od.backend.backend_context import RunState, RunType
-from zzz_od.backend.schemas import RunStatusResult
+from zzz_od.backend.schemas import RunStatusResult, RunStopResult
 
 
 def _make_op(result=None, raises=None, node_cn='进入游戏', op_name=''):
@@ -337,9 +337,9 @@ def test_context_query_status_delegates(slot, mock_ctx):
 
 
 def test_context_stop_delegates(slot, mock_ctx):
-    """ZzzBackendContext.stop 单槽封装(无运行时返 {stopped:False, error})。"""
+    """ZzzBackendContext.stop 单槽封装:无运行返 RunStopResult(stopped=False, source=None)。"""
     from zzz_od.backend.backend_context import ZzzBackendContext
 
     backend = ZzzBackendContext(mock_ctx)
     backend.run_slot = slot
-    assert backend.stop() == {'stopped': False, 'error': '当前无运行'}
+    assert backend.stop() == RunStopResult(stopped=False, source=None)

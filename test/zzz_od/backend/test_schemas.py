@@ -16,11 +16,10 @@ def test_ocr_text_fields() -> None:
     assert (t.x, t.y, t.width, t.height) == (10, 20, 30, 40)
 
 
-def test_analyze_result_default_error_none() -> None:
-    """校验 AnalyzeScreenResult 的 error 默认为 None、ocr_texts 透传。"""
-    r = AnalyzeScreenResult(success=True, ocr_texts=[])
-    assert r.error is None
-    assert r.ocr_texts == []
+def test_analyze_result_fields_exclude_mechanism() -> None:
+    """AnalyzeScreenResult 只含业务字段:失败走异常通道,返回结构不带 success / error 机制字段。"""
+    names = {f.name for f in fields(AnalyzeScreenResult)}
+    assert names == {'ocr_texts', 'screens', 'screenshot_path', 'vision_hint'}
 
 
 def test_window_status_optional_rect() -> None:
@@ -37,8 +36,7 @@ def test_analyze_result_has_screens_field() -> None:
     detail = AreaMatchDetail(area_name='标题', area_type=AreaType.TEXT,
                              x=1, y=1, width=1, height=1, text='菜单')
     match = ScreenMatch(screen_name='菜单', is_precise=True, areas=[detail])
-    r = AnalyzeScreenResult(success=True, ocr_texts=[], screens=[match], error=None)
-    assert r.success is True
+    r = AnalyzeScreenResult(ocr_texts=[], screens=[match])
     assert len(r.screens) == 1
     assert r.screens[0].screen_name == '菜单'
 
@@ -48,7 +46,7 @@ def test_analyze_result_asdict_nested_serializable() -> None:
     detail = AreaMatchDetail(area_name='标题', area_type=AreaType.TEXT,
                              x=1, y=1, width=1, height=1, text='菜单')
     match = ScreenMatch(screen_name='菜单', is_precise=True, areas=[detail])
-    r = AnalyzeScreenResult(success=True, ocr_texts=[], screens=[match], error=None)
+    r = AnalyzeScreenResult(ocr_texts=[], screens=[match])
     d = asdict(r)
     assert d['screens'][0]['areas'][0]['area_type'] == 'text'  # str Enum 序列化为 .value 字符串(asdict 后保留 Enum 实例, == 'text' 验证 str 值非枚举自比)
 
@@ -71,20 +69,17 @@ def test_run_status_result_defaults() -> None:
 
 def test_analyze_result_default_screenshot_path_none() -> None:
     """AnalyzeScreenResult 默认 screenshot_path=None。"""
-    r = AnalyzeScreenResult(success=True, ocr_texts=[], error=None)
+    r = AnalyzeScreenResult(ocr_texts=[])
     assert r.screenshot_path is None
 
 
 def test_analyze_result_default_vision_hint_none() -> None:
-    """AnalyzeScreenResult 默认 vision_hint=None(失败 / 未设时)。"""
-    r = AnalyzeScreenResult(success=True, ocr_texts=[], error=None)
+    """AnalyzeScreenResult 默认 vision_hint=None(未设时)。"""
+    r = AnalyzeScreenResult(ocr_texts=[])
     assert r.vision_hint is None
-    r2 = AnalyzeScreenResult(success=False, ocr_texts=[], error='截图失败')
-    assert r2.vision_hint is None
 
 
 def test_analyze_result_vision_hint_settable() -> None:
-    """AnalyzeScreenResult.vision_hint 可赋值非空(success 时的能力边界提示)。"""
-    r = AnalyzeScreenResult(success=True, ocr_texts=[], error=None,
-                            vision_hint='部分识别,请用视觉工具再看')
+    """AnalyzeScreenResult.vision_hint 可赋值非空(成功时的能力边界提示)。"""
+    r = AnalyzeScreenResult(ocr_texts=[], vision_hint='部分识别,请用视觉工具再看')
     assert r.vision_hint == '部分识别,请用视觉工具再看'
