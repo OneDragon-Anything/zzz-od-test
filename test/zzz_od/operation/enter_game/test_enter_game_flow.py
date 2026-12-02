@@ -25,11 +25,14 @@ from test.harness.fixture_controller import (
     FixtureController,
     WatchdogOperationMixin,
     enter_running_state,
+    fast_sleep,
     reset_running_state,
 )
 
 from one_dragon.base.config.basic_game_config import TypeInputWay
+from one_dragon.base.config.game_account_config import GameRegionEnum
 from one_dragon.base.geometry.point import Point
+from one_dragon.envs.env_config import ScreenshotMethodEnum
 from zzz_od.operation.enter_game.enter_game import EnterGame
 
 
@@ -116,7 +119,10 @@ class TestEnterGameFlow:
 
         enter_running_state(test_context)
         try:
-            result = op.execute()
+            # 框架的等待是给真机等画面用的，测试里画面是假的，跳过。
+            # 要传 op：进游戏模块里直接写的等待，只有传了 op 才跳得过。
+            with fast_sleep(op):
+                result = op.execute()
         finally:
             reset_running_state(test_context, op)
 
@@ -184,3 +190,37 @@ class TestOnClickInGating:
         ctrl.click(Point(150, 150))
         assert ctrl.phase_idx == 1, 'region 内 click 应推进 phase'
         assert len(ctrl.recorded_clicks) == 2
+
+
+class TestScreenshotMethod:
+    """假游戏的截图方式，要和 ``EnterGame`` 切换、恢复截图方式的两个调用点对得上。
+
+    对不上（属性名、方法名、参数任何一处）的话，在有人写 B 服的流程测试之前没有别的测试会发现。
+    """
+
+    def test_b_server_switches_and_restores_screenshot_method(
+        self,
+        test_context: TestContext,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        ctrl = FixtureController(
+            ctx=test_context,
+            standard_width=test_context.project_config.screen_standard_width,
+            standard_height=test_context.project_config.screen_standard_height,
+            screenshot_method=ScreenshotMethodEnum.PIL.value.value,
+        )
+        monkeypatch.setattr(test_context, 'controller', ctrl)
+        # 这份配置的属性赋值会触发保存。先把保存换成空操作，改区域和测试结束时的还原都不写盘。
+        monkeypatch.setattr(test_context.game_account_config, 'save', lambda: None)
+        monkeypatch.setattr(
+            test_context.game_account_config,
+            'game_region',
+            GameRegionEnum.CNB.value.value,
+        )
+
+        op = EnterGame(test_context, switch=False)
+        op.handle_init()
+        op.restore_screenshot_func(None)
+
+        # 先切成 B 服要的方式，结束后恢复成构造时记下的那个。
+        assert ctrl.recorded_screenshot_methods == ['bitblt', 'pil']

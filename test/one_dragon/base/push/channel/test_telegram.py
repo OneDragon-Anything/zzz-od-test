@@ -1,14 +1,13 @@
 import os
 
 import pytest
-
 from test.conftest import TestContext
 from test_push_channel_utils import create_test_image
 
 
 class TestTelegram:
 
-    @pytest.mark.requires_secrets
+    @pytest.mark.requires_secrets('PUSH_TG_BOT_TOKEN', 'PUSH_TG_USER_ID')
     def test_push(self, test_context: TestContext):
         channel_id = 'TG'
 

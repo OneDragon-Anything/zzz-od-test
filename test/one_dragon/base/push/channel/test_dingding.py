@@ -1,14 +1,13 @@
 import os
 
 import pytest
-
 from test.conftest import TestContext
 from test_push_channel_utils import create_test_image
 
 
 class TestDingDingBot:
 
-    @pytest.mark.requires_secrets
+    @pytest.mark.requires_secrets('PUSH_DD_BOT_SECRET', 'PUSH_DD_BOT_TOKEN')
     def test_push(self, test_context: TestContext):
         channel_id = 'DD_BOT'
         push_config = test_context.push_service.push_config
