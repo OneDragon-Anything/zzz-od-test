@@ -25,10 +25,16 @@ def create_git_service(tmp_path: Path) -> GitService:
         git_remote='origin',
         git_branch='main',
         force_update=False,
+        # get_target_branch 读取该字段判定是否走自定义分支（git_service.py get_target_branch）
+        custom_git_branch=False,
     )
     return GitService(
         env_config,
-        SimpleNamespace(primary_branch='main'),
+        SimpleNamespace(
+            primary_branch='main',
+            # 源码环境非集成启动器时 resolve_branch 原样返回分支名（repo_config.py resolve_branch）
+            resolve_branch=lambda branch_name, integrated_launcher: branch_name,
+        ),
         repo_dir=str(tmp_path),
     )
 

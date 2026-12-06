@@ -57,10 +57,16 @@ def _create_service(
         git_remote='origin',
         is_personal_proxy=False,
         personal_proxy='',
+        # get_target_branch 读取该字段判定是否走自定义分支（git_service.py get_target_branch）
+        custom_git_branch=False,
     )
     return GitService(
         env_config,
-        SimpleNamespace(primary_branch=primary_branch),
+        SimpleNamespace(
+            primary_branch=primary_branch,
+            # 源码环境非集成启动器时 resolve_branch 原样返回分支名（repo_config.py resolve_branch）
+            resolve_branch=lambda branch_name, integrated_launcher: branch_name,
+        ),
         repo_dir=str(repo_path),
     )
 
@@ -1001,7 +1007,7 @@ def test_git_daemon_repairs_primary_branch_gap_with_single_boundary(
     (work_path / 'SIDE.md').write_text('side\n', encoding='utf-8')
     _git(work_path, 'add', 'SIDE.md')
     _git(work_path, 'commit', '-m', 'side')
-    side_oid = pygit2.Oid(hex=_git(work_path, 'rev-parse', 'HEAD'))
+    _git(work_path, 'rev-parse', 'HEAD')
     _git(work_path, 'checkout', 'main')
     _git(work_path, 'merge', 'side', '--no-edit', '-m', 'merge side')
     merge_oid = pygit2.Oid(hex=_git(work_path, 'rev-parse', 'HEAD'))

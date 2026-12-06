@@ -107,7 +107,17 @@ def test_code_changes_require_compatible_imports_before_checkout_or_reset(
     """更新、首次同步和回滚均在切换代码前按真实清单检查结果放行或拦截。"""
     service = GitService.__new__(GitService)
     service.repo_dir = str(tmp_path / 'repository')
-    service.env_config = SimpleNamespace(git_remote='origin', git_branch='main', force_update=False)
+    # get_target_branch 读取 custom_git_branch 判定是否走自定义分支，
+    # repo_config.resolve_branch 在非集成启动器下原样返回分支名（repo_config.py resolve_branch）
+    service.env_config = SimpleNamespace(
+        git_remote='origin',
+        git_branch='main',
+        force_update=False,
+        custom_git_branch=False,
+    )
+    service.repo_config = SimpleNamespace(
+        resolve_branch=lambda branch_name, integrated_launcher: branch_name,
+    )
     repo = SimpleNamespace(
         references={'refs/remotes/origin/main': SimpleNamespace(target=TARGET_OID)},
         revparse_single=Mock(return_value=SimpleNamespace(id=TARGET_OID)),

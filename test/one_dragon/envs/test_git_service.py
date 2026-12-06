@@ -50,6 +50,8 @@ def create_repo_config(primary_branch: str = 'main') -> SimpleNamespace:
         repositories=repositories,
         primary_repository=GITHUB_REPOSITORY,
         primary_branch=primary_branch,
+        # 源码环境非集成启动器时 resolve_branch 原样返回分支名（repo_config.py resolve_branch）
+        resolve_branch=lambda branch_name, integrated_launcher: branch_name,
         find_repository=lambda value: next(
             (
                 repository
@@ -59,6 +61,24 @@ def create_repo_config(primary_branch: str = 'main') -> SimpleNamespace:
             None,
         ),
     )
+
+
+def create_env_config(**overrides: object) -> SimpleNamespace:
+    """按 GitService 拉取进度回调测试所需的最小字段构造 env_config 桩。"""
+    fields: dict[str, object] = {
+        'git_branch': 'main',
+        'git_remote': 'origin',
+        'repository_url': GITHUB_REPOSITORY.url,
+        'last_repository_url': '',
+        'is_gh_proxy': False,
+        'gh_proxy_url': '',
+        'is_personal_proxy': False,
+        'personal_proxy': '',
+        # get_target_branch 读取该字段判定是否走自定义分支（git_service.py get_target_branch）
+        'custom_git_branch': False,
+    }
+    fields.update(overrides)
+    return SimpleNamespace(**fields)
 
 
 def test_env_config_proxy_type_defaults_to_none(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -604,16 +624,7 @@ class TestFetchProgressRemoteCallbacks:
 
     @pytest.fixture
     def git_service(self) -> GitService:
-        env_config = SimpleNamespace(
-            git_branch='main',
-            git_remote='origin',
-            repository_url=GITHUB_REPOSITORY.url,
-            last_repository_url='',
-            is_gh_proxy=False,
-            gh_proxy_url='',
-            is_personal_proxy=False,
-            personal_proxy='',
-        )
+        env_config = create_env_config()
         repo_config = create_repo_config()
         return GitService(env_config, repo_config, repo_dir='.')
 
@@ -692,16 +703,7 @@ class TestFetchProgressRemoteCallbacks:
             [],
         )
         assert target_commit_id == commit_id
-        env_config = SimpleNamespace(
-            git_branch='main',
-            git_remote='origin',
-            repository_url=GITHUB_REPOSITORY.url,
-            last_repository_url='',
-            is_gh_proxy=False,
-            gh_proxy_url='',
-            is_personal_proxy=False,
-            personal_proxy='',
-        )
+        env_config = create_env_config()
         git_service = GitService(
             env_config,
             create_repo_config(),
@@ -743,16 +745,7 @@ class TestFetchProgressRemoteCallbacks:
             'v1.0.0',
         )
         pygit2.init_repository(str(target_path))
-        env_config = SimpleNamespace(
-            git_branch='main',
-            git_remote='origin',
-            repository_url=GITHUB_REPOSITORY.url,
-            last_repository_url='',
-            is_gh_proxy=False,
-            gh_proxy_url='',
-            is_personal_proxy=False,
-            personal_proxy='',
-        )
+        env_config = create_env_config()
         git_service = GitService(
             env_config,
             create_repo_config(),
@@ -1183,7 +1176,7 @@ class TestFetchProgressRemoteCallbacks:
     ) -> None:
         repo_path = tmp_path / 'repo'
         pygit2.init_repository(str(repo_path))
-        env_config = SimpleNamespace(git_branch='main')
+        env_config = create_env_config()
         git_service = GitService(
             env_config,
             create_repo_config(),
