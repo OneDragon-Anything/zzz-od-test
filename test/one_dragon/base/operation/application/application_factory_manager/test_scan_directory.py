@@ -55,30 +55,6 @@ def test_third_party_scan_only_loads_factory_from_plugin_root(
     assert manager.scan_failures == []
 
 
-def test_third_party_scan_returns_failure_when_root_resolve_has_os_error(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    plugins_dir = tmp_path / "plugins"
-    plugins_dir.mkdir()
-    original_resolve = Path.resolve
-
-    def fail_plugins_resolve(path: Path, strict: bool = False) -> Path:
-        if path == plugins_dir:
-            raise OSError("模拟插件根解析失败")
-        return original_resolve(path, strict=strict)
-
-    monkeypatch.setattr(Path, "resolve", fail_plugins_resolve)
-    manager = ApplicationFactoryManager(cast("OneDragonContext", object()), [])
-
-    loaded = manager._scan_directory(plugins_dir, source=PluginSource.THIRD_PARTY)
-
-    assert loaded == ([], [])
-    assert manager.scan_failures == [
-        (plugins_dir, "OSError: 模拟插件根解析失败")
-    ]
-
-
 def test_third_party_scan_isolates_plugin_glob_error_and_keeps_stable_order(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

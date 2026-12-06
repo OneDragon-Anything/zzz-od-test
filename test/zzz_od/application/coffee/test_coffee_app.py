@@ -3,6 +3,7 @@
 对话点单(PR #2574 POINT_3 片刻闲) ``dialog_choose_coffee`` 的选项态分支:
 - 识别 ``对话框标题-汀曼大师`` + 在 ``右侧选项区域`` OCR 点击候选咖啡
 - POINT_3(片刻闲)点单后返回 ``点单后跳过``;POINT_2(汀曼咖啡)返回 ``已点单``
+- 选择目标:候选里固定选汀曼特调(#2486 移除按天选择,喝后挑战改为固定款)
 - 候选顺序:额外咖啡 → 汀曼特调 → 浓缩咖啡(保底,没有汀曼特调的账号用)
 
 咖啡列表(POINT_1 六分街) ``choose_coffee`` 的分支(OCR 结果用假数据,测选择逻辑和点击位置):
@@ -25,6 +26,9 @@ from one_dragon.base.operation.operation_round_result import OperationRoundResul
 from zzz_od.application.coffee.coffee_app import CoffeeApp
 from zzz_od.application.coffee.coffee_config import CoffeeTransportPoint
 
+# 固定选择的咖啡(#2486:额外咖啡之外固定选汀曼特调)
+_EXPECTED_COFFEE = '汀曼特调'
+
 
 def _fake_ocr_map(words: list[str]) -> dict[str, MatchResultList]:
     """把咖啡名列表做成 run_ocr 的返回格式，每个名字横向排开"""
@@ -46,10 +50,6 @@ class TestCoffeeApp:
         op.screenshot()
         return op
 
-    def _expected_day_coffee(self) -> str:
-        """额外咖啡之外固定选汀曼特调(#2486 起不再按星期选择)。"""
-        return '汀曼特调'
-
     def test_dialog_choose_coffee_point3(self, test_context: TestContext) -> None:
         """POINT_3 选项态 → OCR 点候选咖啡 → 返回「点单后跳过」。"""
         op = self._make_op(test_context)
@@ -57,8 +57,8 @@ class TestCoffeeApp:
         result = op.dialog_choose_coffee()
         assert result.is_success, '选项态应识别候选咖啡并点击'
         assert result.status == '点单后跳过', f'POINT_3 点单后应返回「点单后跳过」,实际 {result.status}'
-        assert op.chosen_coffee.coffee_name == self._expected_day_coffee(), \
-            f'应选择 {self._expected_day_coffee()},实际 {op.chosen_coffee.coffee_name if op.chosen_coffee else None}'
+        assert op.chosen_coffee.coffee_name == _EXPECTED_COFFEE, \
+            f'应选择{_EXPECTED_COFFEE},实际 {op.chosen_coffee.coffee_name if op.chosen_coffee else None}'
 
     def test_dialog_choose_coffee_point2(self, test_context: TestContext) -> None:
         """POINT_2 选项态 → OCR 点候选咖啡 → 返回「已点单」(回归)。"""
@@ -67,8 +67,8 @@ class TestCoffeeApp:
         result = op.dialog_choose_coffee()
         assert result.is_success, '选项态应识别候选咖啡并点击'
         assert result.status == '已点单', f'POINT_2 点单后应返回「已点单」,实际 {result.status}'
-        assert op.chosen_coffee.coffee_name == self._expected_day_coffee(), \
-            f'应选择 {self._expected_day_coffee()},实际 {op.chosen_coffee.coffee_name if op.chosen_coffee else None}'
+        assert op.chosen_coffee.coffee_name == _EXPECTED_COFFEE, \
+            f'应选择{_EXPECTED_COFFEE},实际 {op.chosen_coffee.coffee_name if op.chosen_coffee else None}'
 
     def test_dialog_choose_coffee_fallback_last(self, test_context: TestContext,
                                                 monkeypatch: pytest.MonkeyPatch) -> None:

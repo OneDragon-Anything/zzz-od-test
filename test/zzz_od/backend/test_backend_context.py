@@ -1,13 +1,24 @@
 """ZzzBackendContext 生命周期与就绪校验的单元测试。
 
 测试使用 MagicMock 伪造 ZContext，避免触发真实的 onnx 模型加载。
+
+错误通道口径（od-dev-write-backend skill §2.5）：失败走异常、不占返回结构——
+``analyze`` 各失败分支 raise ``AnalyzeScreenError``，返回的 ``AnalyzeScreenResult``
+无 ``success`` / ``error`` 字段；``stop`` 返回 ``RunStopResult``（无运行时
+``stopped=False`` 是幂等正常结果）。
 """
 
 from unittest.mock import MagicMock
 
 import pytest
 
-from zzz_od.backend.backend_context import BackendNotReadyError, ZzzBackendContext
+from zzz_od.backend.backend_context import (
+    AnalyzeScreenError,
+    BackendNotReadyError,
+    RunStopResult,
+    ScreenInfoError,
+    ZzzBackendContext,
+)
 
 
 def _backend(ready: bool = True, controller: MagicMock | None = None) -> ZzzBackendContext:
@@ -103,21 +114,19 @@ def test_analyze_maps_ocr_results() -> None:
     ctx.ocr_service.get_ocr_result_list.return_value = [r1, r2]
     backend = ZzzBackendContext(ctx)
     result = backend.analyze()
-    assert result.success is True
     assert [t.text for t in result.ocr_texts] == ["体力", "设定"]
     assert result.ocr_texts[0].width == 3
-    assert result.vision_hint is not None  # success 时带能力边界提示
+    assert result.vision_hint is not None  # 成功返回恒带能力边界提示
 
 
-def test_analyze_returns_error_when_screenshot_none() -> None:
+def test_analyze_raises_when_screenshot_none() -> None:
+    """截图返回 None → raise AnalyzeScreenError(文案「截图失败」),不返回 error dict。"""
     controller = MagicMock()
     controller.is_game_window_ready = True
     controller.get_screenshot.return_value = None
     backend = _backend(ready=True, controller=controller)
-    result = backend.analyze()
-    assert result.success is False
-    assert "截图失败" in (result.error or "")
-    assert result.vision_hint is None  # 失败时不带提示
+    with pytest.raises(AnalyzeScreenError, match='截图失败'):
+        backend.analyze()
 
 
 def test_analyze_returns_screens_and_writes_back_on_precise(monkeypatch) -> None:
@@ -137,7 +146,6 @@ def test_analyze_returns_screens_and_writes_back_on_precise(monkeypatch) -> None
     backend.ctx.ocr_service.get_ocr_result_list.return_value = []
 
     result = backend.analyze()
-    assert result.success is True
     assert len(result.screens) == 1
     assert result.screens[0].is_precise is True
     # 回写
@@ -159,13 +167,12 @@ def test_analyze_no_precise_does_not_write_back(monkeypatch) -> None:
     backend.ctx.ocr_service.get_ocr_result_list.return_value = []
 
     result = backend.analyze()
-    assert result.success is True
     assert result.screens[0].is_precise is False
     backend.ctx.screen_loader.update_current_screen_name.assert_not_called()
 
 
 def test_analyze_exception_no_writeback(monkeypatch) -> None:
-    """匹配中途异常 → success=False, screens=[], 不回写。"""
+    """匹配中途异常 → raise AnalyzeScreenError(原因带进文案),不回写。"""
     import zzz_od.backend.backend_context as bc
 
     controller = MagicMock()
@@ -177,10 +184,8 @@ def test_analyze_exception_no_writeback(monkeypatch) -> None:
         raise RuntimeError('ocr boom')
     monkeypatch.setattr(bc, 'find_screen_matches', boom)
 
-    result = backend.analyze()
-    assert result.success is False
-    assert result.screens == []
-    assert result.error is not None
+    with pytest.raises(AnalyzeScreenError, match='ocr boom'):
+        backend.analyze()
     backend.ctx.screen_loader.update_current_screen_name.assert_not_called()
 
 
@@ -224,13 +229,15 @@ def test_query_status_delegates_to_run_slot() -> None:
 
 
 def test_stop_delegates_to_run_slot() -> None:
-    """stop 应封装 run_slot._stop，无运行时返回 {stopped: False, error}。"""
+    """stop 把 run_slot._stop 的 (stopped, source) 封装成 RunStopResult:无运行 stopped=False 且 source=None。"""
     backend = _backend(ready=True)
     backend.run_slot = MagicMock()
     backend.run_slot._stop.return_value = (False, None)
 
-    assert backend.stop() == {"stopped": False, "error": "当前无运行"}
-    backend.run_slot._stop.assert_called_once()
+    assert backend.stop() == RunStopResult(stopped=False, source=None)
+    backend.run_slot._stop.return_value = (True, 'mcp')
+    assert backend.stop() == RunStopResult(stopped=True, source='mcp')
+    assert backend.run_slot._stop.call_count == 2
 
 
 def test_run_standalone_app_rejects_unregistered_app() -> None:
@@ -478,7 +485,6 @@ def test_analyze_save_image_persists_and_returns_path(monkeypatch) -> None:
     ctx.ocr_service.get_ocr_result_list.return_value = []
     backend = ZzzBackendContext(ctx)
     result = backend.analyze(save_image=True)
-    assert result.success is True
     assert result.screenshot_path == '/tmp/fake_screenshot.png'
     assert len(saved_args) == 1
 
@@ -498,7 +504,6 @@ def test_analyze_save_image_false_does_not_persist(monkeypatch) -> None:
     ctx.ocr_service.get_ocr_result_list.return_value = []
     backend = ZzzBackendContext(ctx)
     result = backend.analyze()
-    assert result.success is True
     assert result.screenshot_path is None
     assert called == []
 
@@ -519,24 +524,23 @@ def test_analyze_offline_ignores_save_image(monkeypatch, tmp_path) -> None:
     ctx.ocr_service.get_ocr_result_list.return_value = []
     backend = ZzzBackendContext(ctx)
     result = backend.analyze(screenshot=str(img_path), save_image=True)
-    assert result.success is True
     assert result.screenshot_path is None
     assert called == []
 
 
 def test_analyze_save_image_capture_fails_no_path() -> None:
-    """实时捕获失败(get_screenshot None)→ success=False,screenshot_path=None。"""
+    """实时捕获失败(get_screenshot None)→ raise AnalyzeScreenError;未落盘,文案不带「截图已落盘」现场。"""
     controller = MagicMock()
     controller.is_game_window_ready = True
     controller.get_screenshot.return_value = None
     backend = _backend(ready=True, controller=controller)
-    result = backend.analyze(save_image=True)
-    assert result.success is False
-    assert result.screenshot_path is None
+    with pytest.raises(AnalyzeScreenError, match='截图失败') as exc_info:
+        backend.analyze(save_image=True)
+    assert '截图已落盘' not in str(exc_info.value)
 
 
-def test_analyze_save_image_then_ocr_fail_returns_path(monkeypatch) -> None:
-    """存盘成功但后续 OCR 异常 → success=False, screenshot_path 仍回传(排障)。"""
+def test_analyze_save_image_then_ocr_fail_reports_path(monkeypatch) -> None:
+    """存盘成功但后续 OCR 异常 → raise AnalyzeScreenError,文案带已落盘截图路径(排障现场)。"""
     import numpy as np
 
     import zzz_od.backend.backend_context as bc
@@ -550,7 +554,133 @@ def test_analyze_save_image_then_ocr_fail_returns_path(monkeypatch) -> None:
     ctx.controller = controller
     ctx.ocr_service.get_ocr_result_list.side_effect = RuntimeError('ocr boom')
     backend = ZzzBackendContext(ctx)
-    result = backend.analyze(save_image=True)
-    assert result.success is False
-    assert result.screenshot_path == '/tmp/fake.png'
-    assert result.error is not None
+    with pytest.raises(AnalyzeScreenError, match='ocr boom') as exc_info:
+        backend.analyze(save_image=True)
+    assert '/tmp/fake.png' in str(exc_info.value)
+
+
+def test_upsert_screen_area_accepts_known_goto_list() -> None:
+    """upsert_screen_area:goto_list 的目标都是既有画面 → 写入成功,area 的 goto_list 原样落档。"""
+    from one_dragon.base.screen.screen_info import ScreenInfo
+    from zzz_od.backend.schemas import AreaMutationResult
+
+    screen = ScreenInfo({'screen_id': 'menu', 'screen_name': '菜单'})
+    ctx = MagicMock()
+    ctx.ready_for_application = True
+    ctx.screen_loader.screen_info_list = [screen, ScreenInfo({'screen_id': 'mail', 'screen_name': '邮件'})]
+    ctx.screen_loader.get_screen.return_value = screen
+    backend = ZzzBackendContext(ctx)
+
+    result = backend.upsert_screen_area('菜单', '按钮-邮件', [1, 1, 2, 2], goto_list=['邮件'])
+
+    assert result == AreaMutationResult(
+        screen_name='菜单', area_name='按钮-邮件', action='inserted', area_count=1)
+    assert screen.area_list[0].goto_list == ['邮件']
+    ctx.screen_loader.save_screen.assert_called_once_with(screen)
+
+
+def test_upsert_screen_area_rejects_unknown_goto_list_target() -> None:
+    """upsert_screen_area:goto_list 含不存在的画面名 → raise ScreenInfoError(文案列既有画面名并指路 list_screen_names),不写盘。"""
+    from one_dragon.base.screen.screen_info import ScreenInfo
+
+    ctx = MagicMock()
+    ctx.ready_for_application = True
+    ctx.screen_loader.screen_info_list = [
+        ScreenInfo({'screen_id': 'menu', 'screen_name': '菜单'}),
+        ScreenInfo({'screen_id': 'mail', 'screen_name': '邮件'}),
+    ]
+    backend = ZzzBackendContext(ctx)
+
+    with pytest.raises(ScreenInfoError) as exc_info:
+        backend.upsert_screen_area('菜单', '按钮-邮件', [1, 1, 2, 2], goto_list=['邮件', '不存在的画面'])
+
+    msg = str(exc_info.value)
+    assert 'goto_list 目标画面不存在' in msg
+    assert 'list_screen_names' in msg
+    ctx.screen_loader.save_screen.assert_not_called()
+
+
+def test_upsert_screen_area_inherits_screen_pc_alt() -> None:
+    """upsert_screen_area:锁光标画面(pc_alt=True)上的既有区域整体改写后,内存里该区域的 pc_alt 等于画面级——
+    应用运行点击只认区域自己的标记,写盘后的重载沿用内存里的区域对象,不抄送就要等到 server 重启才恢复。"""
+    from one_dragon.base.screen.screen_info import ScreenInfo
+    from zzz_od.backend.schemas import AreaMutationResult
+
+    screen = ScreenInfo({'screen_id': 'alt_screen', 'screen_name': '锁光标画面', 'pc_alt': True,
+                         'area_list': [{'area_name': '地图', 'pc_rect': [1, 1, 2, 2]}]})
+    ctx = MagicMock()
+    ctx.ready_for_application = True
+    ctx.screen_loader.screen_info_list = [screen]
+    ctx.screen_loader.get_screen.return_value = screen
+    backend = ZzzBackendContext(ctx)
+
+    result = backend.upsert_screen_area('锁光标画面', '地图', [1, 1, 3, 3])
+
+    assert result == AreaMutationResult(
+        screen_name='锁光标画面', area_name='地图', action='updated', area_count=1)
+    assert screen.area_list[0].pc_alt is True  # 与画面级 pc_alt 一致;不抄送时是构造缺省的 False
+
+
+@pytest.mark.parametrize(
+    ('area_type', 'extra_kwargs', 'msg_fragment'),
+    [
+        pytest.param('none', {'text': '确认'}, '与 text 矛盾', id='none-with-text'),
+        pytest.param('template', {'text': '确认'}, '与 text 矛盾', id='template-with-text'),
+        pytest.param('none', {'template_id': 'tpl_menu'}, '与 template_id 矛盾', id='none-with-template'),
+        pytest.param('text', {'template_id': 'tpl_menu'}, '与 template_id 矛盾', id='text-with-template'),
+        pytest.param(None, {'text': '确认', 'template_id': 'tpl_menu'}, '与 template_id 矛盾', id='both-inferred'),
+    ],
+)
+def test_upsert_screen_area_rejects_type_field_contradiction(
+        area_type: str | None, extra_kwargs: dict[str, str], msg_fragment: str) -> None:
+    """upsert_screen_area:类型专属字段挂错类型 → raise ScreenInfoError(文案指明矛盾与改法),不写盘不落档。
+    text/模板字段按类型落盘(ScreenArea.to_dict 裁剪),矛盾组合的字段会无声丢失;含不传 area_type 时
+    text 与 template_id 同非空的歧义——推断为 text 型,template_id 被裁。"""
+    from one_dragon.base.screen.screen_info import ScreenInfo
+
+    screen = ScreenInfo({'screen_id': 'menu', 'screen_name': '菜单'})
+    ctx = MagicMock()
+    ctx.ready_for_application = True
+    ctx.screen_loader.screen_info_list = [screen]
+    ctx.screen_loader.get_screen.return_value = screen
+    backend = ZzzBackendContext(ctx)
+
+    with pytest.raises(ScreenInfoError) as exc_info:
+        backend.upsert_screen_area('菜单', '标题', [1, 1, 2, 2], area_type=area_type, **extra_kwargs)
+
+    assert msg_fragment in str(exc_info.value)
+    ctx.screen_loader.save_screen.assert_not_called()
+    assert screen.area_list == []
+
+
+def test_upsert_screen_area_allows_explicit_none_pure_positioning() -> None:
+    """upsert_screen_area:显式 area_type='none' 纯定位区域(无 text/template_id)→ 成功落档,类型保持 none。"""
+    from one_dragon.base.screen.screen_info import ScreenInfo
+    from zzz_od.backend.schemas import AreaMutationResult
+
+    screen = ScreenInfo({'screen_id': 'menu', 'screen_name': '菜单'})
+    ctx = MagicMock()
+    ctx.ready_for_application = True
+    ctx.screen_loader.screen_info_list = [screen]
+    ctx.screen_loader.get_screen.return_value = screen
+    backend = ZzzBackendContext(ctx)
+
+    result = backend.upsert_screen_area('菜单', '点击点', [1, 1, 2, 2], area_type='none')
+
+    assert result == AreaMutationResult(
+        screen_name='菜单', area_name='点击点', action='inserted', area_count=1)
+    assert screen.area_list[0].area_type.value == 'none'
+    ctx.screen_loader.save_screen.assert_called_once_with(screen)
+
+
+def test_upsert_and_delete_screen_area_raise_when_ctx_not_ready() -> None:
+    """ctx 未就绪:upsert / delete_screen_area 都 raise BackendNotReadyError,不写盘。
+    初始化在画面加载之前失败时加载器为空或不完整,放行只会让报错落在「未找到」表象上
+    (类契约:除生命周期外对外方法进业务逻辑前先校验就绪)。"""
+    backend = _backend(ready=False)
+
+    with pytest.raises(BackendNotReadyError):
+        backend.upsert_screen_area('菜单', '新区域', [1, 1, 2, 2])
+    with pytest.raises(BackendNotReadyError):
+        backend.delete_screen_area('菜单', '旧区域')
+    backend.ctx.screen_loader.save_screen.assert_not_called()

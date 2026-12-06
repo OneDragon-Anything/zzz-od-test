@@ -27,15 +27,14 @@ def test_click_game_delegates_to_controller(mock_ctx_game_ready):
     assert (call.args[0].x, call.args[0].y) == (960, 540)
     assert call.kwargs['press_time'] == 0.5
     assert call.kwargs['pc_alt'] is False
-    assert result == {'success': True, 'x': 960, 'y': 540, 'in_window': True, 'pc_alt': False}
+    assert result is True  # 点击已发出
 
 
 def test_click_game_out_of_window_returns_false(mock_ctx_game_ready):
-    """controller.click 返 False(坐标不在窗口内)时 success/in_window=False。"""
+    """controller.click 返 False(坐标不在窗口内)时返回 False(正常结果,非错误)。"""
     mock_ctx_game_ready.controller.click.return_value = False
     backend = ZzzBackendContext(mock_ctx_game_ready)
-    result = backend.click_game(9999, 9999)
-    assert result == {'success': False, 'x': 9999, 'y': 9999, 'in_window': False, 'pc_alt': False}
+    assert backend.click_game(9999, 9999) is False
 
 
 def test_click_game_window_not_ready_raises(mock_ctx_game_ready):
