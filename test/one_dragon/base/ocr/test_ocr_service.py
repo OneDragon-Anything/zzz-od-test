@@ -17,7 +17,7 @@ def ocr_service_fixture():
     # 初始化OCR
     ocr_matcher = OnnxOcrMatcher()
     print("正在初始化OCR模型...")
-    if not ocr_matcher.init_model(download_by_github=True):
+    if not ocr_matcher.init_model():
         pytest.fail("OCR模型初始化失败，跳过测试")
     return OcrService(ocr_matcher)
 

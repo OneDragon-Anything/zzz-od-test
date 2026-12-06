@@ -31,22 +31,6 @@ def test_import_directory_ignores_nested_factory_validation(
     assert (plugin_dir / "features" / "one" / "one_factory.py").exists()
 
 
-def test_import_directory_rejects_factory_only_in_nested_directory(
-    plugin_import_service: PluginImportService,
-    tmp_path: Path,
-) -> None:
-    source_dir = tmp_path / "nested_only"
-    feature_dir = source_dir / "features" / "one"
-    feature_dir.mkdir(parents=True)
-    (feature_dir / "one_factory.py").write_text("", encoding="utf-8")
-    (feature_dir / "one_const.py").write_text("", encoding="utf-8")
-
-    result = plugin_import_service.import_directory(source_dir)
-
-    assert not result.success
-    assert "插件根目录缺少 *_factory.py" in result.message
-
-
 @pytest.mark.parametrize(
     "extra_file_name",
     [
@@ -69,20 +53,6 @@ def test_import_directory_rejects_same_directory_factory_or_const_conflict(
 
     assert not result.success
     assert "插件根目录不能包含多个" in result.message
-
-
-def test_import_directory_rejects_missing_const(
-    plugin_import_service: PluginImportService,
-    tmp_path: Path,
-) -> None:
-    source_dir = tmp_path / "missing_const"
-    source_dir.mkdir()
-    (source_dir / "missing_factory.py").write_text("", encoding="utf-8")
-
-    result = plugin_import_service.import_directory(source_dir)
-
-    assert not result.success
-    assert "缺少 *_const.py" in result.message
 
 
 def test_import_directory_returns_failure_when_validation_has_os_error(

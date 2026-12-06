@@ -1,14 +1,13 @@
 import os
 
 import pytest
-
 from test.conftest import TestContext
 from test_push_channel_utils import create_test_image
 
 
 class TestSmtp:
 
-    @pytest.mark.requires_secrets
+    @pytest.mark.requires_secrets('PUSH_SMTP_QQ_EMAIL', 'PUSH_SMTP_QQ_PASSWORD')
     def test_qq(self, test_context: TestContext):
         channel_id = 'SMTP'
         push_config = test_context.push_service.push_config

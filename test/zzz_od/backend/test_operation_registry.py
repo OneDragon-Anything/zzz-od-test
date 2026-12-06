@@ -1,21 +1,29 @@
-"""operation 扫描 / op_id 解析 / args 校验的单元测试。
+"""operation 扫描 / op_id 解析 / 短名解析 / args 校验 / 清单过滤的单元测试。
 
 测试使用 MagicMock 伪造 ZContext(扫描纯反射,不依赖真实游戏/模型)。
-扫描会真实 import 主仓 operation/hollow_zero 承载包下的模块,以验证三重过滤与容错。
+扫描会真实 import 主仓 operation/hollow_zero/application 承载包下的模块,以验证三重过滤与容错。
 """
 
 import importlib
+import re
+import sys
+import types
 from unittest.mock import MagicMock
 
 import pytest
 
+from one_dragon.base.operation.operation import Operation
 from zzz_od.backend.operation_registry import (
     coerce_dataclass_params,
     describe_operation,
+    filter_operation_list,
+    match_short_name,
     resolve_op_class,
+    resolve_unique_op,
     scan_operations,
     validate_args,
 )
+from zzz_od.backend.schemas import OperationInfo, OperationListResult
 
 
 @pytest.fixture
@@ -27,13 +35,15 @@ def mock_ctx() -> MagicMock:
 # ---------- scan_operations ----------
 
 def test_scan_includes_known_ops(mock_ctx: MagicMock) -> None:
-    """扫描应包含 OpenAndEnterGame(operation 包)与 HollowRunner(hollow_zero 承载包)。"""
+    """扫描应包含 OpenAndEnterGame(operation 包)、HollowRunner(hollow_zero 承载包)与 LostVoidBangbooStore(application 承载包)。"""
     result = scan_operations(mock_ctx, refresh=True)
     op_ids = [o.op_id for o in result.operations]
     # operation 承载包下的裸 Operation 子类
     assert 'zzz_od.operation.enter_game.open_and_enter_game.OpenAndEnterGame' in op_ids
     # hollow_zero 承载包下的 ZOperation 子类(跨承载包)
     assert any(i.endswith('.HollowRunner') for i in op_ids)
+    # application 承载包下的裸 op(不是 Application 子类,不被过滤)
+    assert any(i.endswith('.LostVoidBangbooStore') for i in op_ids)
 
 
 def test_scan_includes_concrete_hollow_event_ops(mock_ctx: MagicMock) -> None:
@@ -55,7 +65,7 @@ def test_scan_excludes_application_subclasses_and_bases(mock_ctx: MagicMock) -> 
         assert base not in class_names, f'基类 {base} 不应出现'
     # *Base 后缀启发式兜底(DropResoniumBase 在 hollow_zero/event/drop_resonium.py)
     assert 'DropResoniumBase' not in class_names
-    # Application 子类不出现(RedemptionCodeApp 在 application/,本就不扫;再断言一次)
+    # Application 子类不出现(RedemptionCodeApp 在 application/,该包已纳入扫描,靠 Application 子类过滤排除)
     assert 'RedemptionCodeApp' not in class_names
 
 
@@ -131,6 +141,148 @@ def test_resolve_rejects_bad_format() -> None:
     """op_id 不含 . 时 raise。"""
     with pytest.raises(ValueError):
         resolve_op_class('NotAClass')
+
+
+# ---------- match_short_name ----------
+
+def test_match_short_name_three_forms() -> None:
+    """match_short_name 三形态:含点(完整 op_id)→ None;短名唯一命中 → 长度 1;短名无命中 → 空列表。
+
+    None 与空列表语义不同(None = 调用方走完整 op_id 实时解析,空列表 = 短名未找到),必须分得开。
+    三段共用一次真实全量扫描:注册表的扫描缓存是模块级全局,先强制重扫一次,不依赖前序用例留下的缓存。
+    """
+    real_full = 'zzz_od.operation.map_transport.MapTransport'
+    scan_operations(None, refresh=True)
+
+    assert match_short_name(real_full) is None
+
+    hits = match_short_name('MapTransport')
+    assert len(hits) == 1
+    assert hits[0].op_id == real_full
+
+    assert match_short_name('NoSuchOpXyz') == []
+
+
+# ---------- resolve_unique_op(run 入口:完整 op_id / 类名短名)----------
+
+_REAL_SHORT = 'MapTransport'
+_REAL_FULL = 'zzz_od.operation.map_transport.MapTransport'
+# 同名假类的两个承载模块(动态注册进 sys.modules,收尾必须移除——进程级全局)
+_FAKE_MODS = ('zzz_registry_test_fake_pkg.a', 'zzz_registry_test_fake_pkg.b')
+_AMBIGUOUS_NAME = 'FakeAmbiguousRegistryOp'
+
+
+def _install_ambiguous_scan(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """注册同名假类到两个假模块并 patch 扫描结果,返回两个假 op_id。
+
+    resolve_op_class 经 importlib 解析,假模块须注册进 sys.modules;
+    调用方必须在 finally 里移除(进程级全局,泄漏会污染其他测试)。
+    """
+    operations = []
+    for mod_name in _FAKE_MODS:
+        mod = types.ModuleType(mod_name)
+        cls = type(_AMBIGUOUS_NAME, (Operation,), {'__module__': mod_name})
+        setattr(mod, _AMBIGUOUS_NAME, cls)
+        sys.modules[mod_name] = mod
+        operations.append(OperationInfo(
+            op_id=f'{mod_name}.{_AMBIGUOUS_NAME}',
+            class_name=_AMBIGUOUS_NAME,
+            module=mod_name,
+        ))
+    fake = OperationListResult(operations=operations, failures=[])
+    monkeypatch.setattr(
+        'zzz_od.backend.operation_registry.scan_operations',
+        lambda _ctx, refresh=False: fake)
+    return [o.op_id for o in operations]
+
+
+def test_resolve_unique_op_full_op_id_bypasses_scan_cache(monkeypatch: pytest.MonkeyPatch) -> None:
+    """完整 op_id 直通实时解析,不读扫描缓存:缓存不可用也照常解析(新写的 op 用完整 op_id 随时可跑)。"""
+    monkeypatch.setattr(
+        'zzz_od.backend.operation_registry.scan_operations',
+        MagicMock(side_effect=AssertionError('完整 op_id 不应读扫描缓存')),
+    )
+    from zzz_od.operation.map_transport import MapTransport
+    assert resolve_unique_op(_REAL_FULL) is MapTransport
+    # 短名只覆盖扫描缓存里的可运行 op;应用类不在缓存里,但完整 op_id 照样解析
+    app_cls = resolve_unique_op('zzz_od.application.redemption_code.redemption_code_app.RedemptionCodeApp')
+    assert app_cls.__name__ == 'RedemptionCodeApp'
+
+
+def test_resolve_unique_op_short_name_unique() -> None:
+    """短名唯一命中 → 解析出真类。"""
+    from zzz_od.operation.map_transport import MapTransport
+
+    assert resolve_unique_op(_REAL_SHORT) is MapTransport
+
+
+def test_resolve_unique_op_rejects_ambiguous(monkeypatch: pytest.MonkeyPatch) -> None:
+    """短名多命中 → ValueError 列出全部候选 op_id(防误运行,调用方换完整 op_id 重试)。"""
+    fake_ids = _install_ambiguous_scan(monkeypatch)
+    try:
+        with pytest.raises(ValueError, match=f'类名 {_AMBIGUOUS_NAME} 命中 2 个 operation') as exc_info:
+            resolve_unique_op(_AMBIGUOUS_NAME)
+        for fake_id in fake_ids:
+            assert fake_id in str(exc_info.value)
+    finally:
+        for mod_name in _FAKE_MODS:
+            sys.modules.pop(mod_name, None)
+
+
+def test_resolve_unique_op_not_found_suggests_similar() -> None:
+    """短名未找到 → ValueError 文案带原短名、相似类名建议与下一步指引。"""
+    with pytest.raises(ValueError, match='未找到类名 MapTransportt') as exc_info:
+        resolve_unique_op('MapTransportt')
+    message = str(exc_info.value)
+    # 建议段里要有正确拼写(整词匹配,不被原短名 MapTransportt 自己凑数)
+    assert re.search(r'最接近的类名: .*\bMapTransport\b', message)
+    assert 'list_operations' in message
+
+
+def test_resolve_unique_op_rejects_application_class_short_name() -> None:
+    """应用类只收完整 op_id:类名不在扫描缓存里,短名按「未找到」拒绝(应用走 run_standalone_app)。"""
+    with pytest.raises(ValueError, match='未找到类名 RedemptionCodeApp'):
+        resolve_unique_op('RedemptionCodeApp')
+
+
+# ---------- filter_operation_list(list_operations / GET /game/operations 的清单过滤)----------
+
+def _fake_scan_result() -> OperationListResult:
+    """三条假条目的扫描结果:两条类名含 transport(分属两个模块),一条在另一个承载包。"""
+    return OperationListResult(operations=[
+        OperationInfo(op_id='zzz_od.operation.map_transport.MapTransport',
+                      class_name='MapTransport', module='zzz_od.operation.map_transport'),
+        OperationInfo(op_id='zzz_od.operation.transport.Transport',
+                      class_name='Transport', module='zzz_od.operation.transport'),
+        OperationInfo(op_id='zzz_od.hollow_zero.battle.auto_battle.AutoBattle',
+                      class_name='AutoBattle', module='zzz_od.hollow_zero.battle.auto_battle'),
+    ], failures=['zzz_od.operation.demo: 导入失败示例'])
+
+
+def test_filter_operation_list_query() -> None:
+    """query 按完整 op_id 子串过滤(大小写不敏感、首尾空白忽略);空 = 全量,无命中返回空列表。
+
+    ``total`` 恒为过滤前的全量数——带 query 时调用方据此分得清「清单本来就空」和
+    「关键字没命中任何一条」。
+    """
+    result = _fake_scan_result()
+    # 不传 / 纯空白 = 全量:原序保留,failures 不过滤原样带出
+    full = filter_operation_list(result)
+    assert [o.op_id for o in full.operations] == [o.op_id for o in result.operations]
+    assert full.total == 3
+    assert full.failures == result.failures
+    assert filter_operation_list(result, '   ') == full
+
+    # 类名词(大小写不敏感 + 首尾空白)命中两条;模块路径里的词命中一条
+    assert [o.class_name for o in filter_operation_list(result, '  TRANSPORT ').operations] == [
+        'MapTransport', 'Transport']
+    assert [o.class_name for o in filter_operation_list(result, 'hollow_zero').operations] == ['AutoBattle']
+
+    # 无命中:operations 为空,total 仍是全量数
+    miss = filter_operation_list(result, '不存在的关键字xyz')
+    assert miss.operations == []
+    assert miss.total == 3
+    assert miss.failures == result.failures
 
 
 # ---------- validate_args ----------
@@ -227,3 +379,31 @@ def test_describe_operation_marks_coercible_param(mock_ctx: MagicMock) -> None:
     assert plan['coercible'] is True
     # coercible 参数可从 dict 传 → debuggable=True
     assert info['debuggable'] is True
+
+
+def test_describe_operation_short_name_backfills_full_op_id(mock_ctx: MagicMock) -> None:
+    """短名唯一命中 → 单条 schema,op_id 回填完整形态(与多命中形态靠有无 ambiguous 键区分)。"""
+    info = describe_operation(mock_ctx, _REAL_SHORT)
+    assert 'ambiguous' not in info
+    assert info['op_id'] == _REAL_FULL
+    assert info['class_name'] == _REAL_SHORT
+
+
+def test_describe_operation_ambiguous_returns_all_matches(mock_ctx: MagicMock, monkeypatch: pytest.MonkeyPatch) -> None:
+    """短名多命中 → {ambiguous, count, matches[]} 全部候选:正常结果不是报错,每条候选都是完整描述。
+
+    与 run 入口的「多命中拒绝」不同:describe 只读,把候选全摆出来让调用方挑;
+    用法引导(换完整 op_id 重查)住在输出模型 ambiguous 字段的描述里,返回体不带 hint。
+    """
+    fake_ids = _install_ambiguous_scan(monkeypatch)
+    try:
+        info = describe_operation(mock_ctx, _AMBIGUOUS_NAME)
+    finally:
+        for mod_name in _FAKE_MODS:
+            sys.modules.pop(mod_name, None)
+    assert info['ambiguous'] is True
+    assert info['count'] == 2
+    assert sorted(m['op_id'] for m in info['matches']) == sorted(fake_ids)
+    for match in info['matches']:
+        assert {'class_name', 'module', 'description', 'params', 'debuggable'} <= set(match)
+    assert 'hint' not in info

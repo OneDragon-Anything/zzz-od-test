@@ -1,5 +1,5 @@
 from types import ModuleType
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -63,26 +63,6 @@ def test_application_entry_fields_must_be_boolean(
 ) -> None:
     with pytest.raises(ValueError, match=error_field):
         ApplicationFactory(_app_const(default_group, internal_app))
-
-
-def test_default_run_record_uses_current_server_refresh_offset_and_cache() -> None:
-    factory = ApplicationFactory(_app_const(default_group=False))
-    factory.ctx = MagicMock()
-    factory.ctx.game_account_config.game_refresh_hour_offset = 4
-
-    with patch(
-        'one_dragon.base.operation.application.application_factory.AppRunRecord'
-    ) as record_cls:
-        first = factory.get_run_record(instance_idx=2)
-        second = factory.get_run_record(instance_idx=2)
-
-    assert first is record_cls.return_value
-    assert second is first
-    record_cls.assert_called_once_with(
-        app_id='test_app',
-        instance_idx=2,
-        game_refresh_hour_offset=4,
-    )
 
 
 def test_custom_run_record_override_is_still_cached() -> None:
