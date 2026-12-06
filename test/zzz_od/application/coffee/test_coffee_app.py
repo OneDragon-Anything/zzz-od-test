@@ -13,8 +13,14 @@
 - 汀曼特调 OCR 不准(只在低阈值命中) → 仍选汀曼特调,不被高阈值命中的浓缩咖啡抢先
 - 汀曼特调和浓缩咖啡都没有 / 浓缩咖啡已喝过 → ``没找到目标咖啡``
 
+咖啡列表真实截图(POINT_1 六分街,走真实 OCR):
+- 汀曼特调和浓缩咖啡都有 → 第一轮就选汀曼特调,保底不抢先
+- 只有浓缩咖啡 → 最后一次重试改选浓缩咖啡(前几轮不点由上面的假数据用例覆盖)
+
 fixture(`screens/咖啡店/对话点单-选项.webp`):POINT_3 片刻闲 未喝过选项态
 (汀曼大师对话框 + 右侧「来杯「汀曼特调」/ 来杯『鲜萃红茶』/ 不喝了」)。
+fixture(`screens/咖啡店/咖啡列表-*.webp`):POINT_1 咖啡列表两种账号状态,
+其中「咖啡列表-仅浓缩咖啡」取自 issue #3055 的问题截图(UID 区域已打码)。
 """
 import numpy as np
 import pytest
@@ -165,3 +171,39 @@ class TestCoffeeApp:
                                                     had_coffee={'浓缩咖啡'})
         assert not result.is_success and result.status == '没找到目标咖啡', f'实际 {result.status}'
         assert clicked == []
+
+    def _choose_from_screenshot(self, test_context: TestContext, state: str,
+                                monkeypatch: pytest.MonkeyPatch, last_round: bool
+                                ) -> tuple[OperationRoundResult, list[Point]]:
+        """
+        用真实截图跑「选择咖啡」节点(POINT_1 咖啡列表,识别走真实 OCR)
+        :param state: 存档截图的子态名(``screens/咖啡店/<state>.webp``)
+        :param last_round: 是否模拟这个节点的最后一次重试;保底咖啡只在最后一次才找
+        :return: (节点返回, 点击过的坐标)
+        """
+        test_context.mock_screen('咖啡店', state)
+        op = CoffeeApp(test_context)
+        op.screenshot()
+        # 直接调节点时重试次数用的是 app 的默认值,这里按「选择咖啡」节点的实际设置(3 次重试)模拟第几轮
+        op.node_max_retry_times = 3
+        op.node_retry_times = op.node_max_retry_times if last_round else 0
+        clicked: list[Point] = []
+        monkeypatch.setattr(test_context.controller, 'click',
+                            lambda pos=None, *args, **kwargs: clicked.append(pos) or True)
+        return op.choose_coffee(), clicked
+
+    def test_choose_coffee_screenshot_prefers_tinman(self, test_context: TestContext,
+                                                     monkeypatch: pytest.MonkeyPatch) -> None:
+        """真实截图:列表里汀曼特调和浓缩咖啡都有 → 第一轮就选汀曼特调,保底不抢先。"""
+        result, clicked = self._choose_from_screenshot(test_context, '咖啡列表-汀曼特调与浓缩咖啡',
+                                                       monkeypatch, last_round=False)
+        assert result.is_success and result.status == '汀曼特调', f'应选汀曼特调,实际 {result.status}'
+        assert len(clicked) == 1, f'应只点一次,实际点了 {clicked}'
+
+    def test_choose_coffee_screenshot_fallback(self, test_context: TestContext,
+                                               monkeypatch: pytest.MonkeyPatch) -> None:
+        """真实截图:列表里只有浓缩咖啡 → 最后一次重试改选浓缩咖啡(issue #3055)。"""
+        result, clicked = self._choose_from_screenshot(test_context, '咖啡列表-仅浓缩咖啡',
+                                                       monkeypatch, last_round=True)
+        assert result.is_success and result.status == '浓缩咖啡', f'应改选浓缩咖啡,实际 {result.status}'
+        assert len(clicked) == 1, f'应只点一次,实际点了 {clicked}'
