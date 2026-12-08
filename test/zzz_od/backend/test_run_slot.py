@@ -118,10 +118,21 @@ def test_run_stopped(slot):
 def test_run_init_failed(slot, mock_ctx):
     """start_running 返 False(有其它运行)→ FAILED,不卡 RUNNING。"""
     mock_ctx.run_context.start_running.return_value = False
+    mock_ctx.run_context.is_context_stop = False  # 已有其它运行在跑
     _, fut = slot._start('mcp', op_factory=_make_op(OperationResult(success=True)))
     fut.result(timeout=5)
     assert slot.terminal_state == RunState.FAILED
     assert slot.last_status == 'start_running 失败(有其它运行)'
+
+
+def test_run_before_context_init_failed(slot, mock_ctx):
+    """运行前初始化失败(start_running 返 False 且上下文已停止)→ 报初始化失败,不误报「有其它运行」。"""
+    mock_ctx.run_context.start_running.return_value = False
+    mock_ctx.run_context.is_context_stop = True
+    _, fut = slot._start('mcp', op_factory=_make_op(OperationResult(success=True)))
+    fut.result(timeout=5)
+    assert slot.terminal_state == RunState.FAILED
+    assert slot.last_status == '运行前初始化失败'
 
 
 def test_run_exception_fixates_failed(slot):
