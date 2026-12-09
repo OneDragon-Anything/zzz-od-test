@@ -74,3 +74,61 @@ def test_invalid_failure_value_is_ignored(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv(runtime_layout.SOURCE_SYNC_FAILURE_ENV, 'not json')
 
     assert runtime_source.get_source_sync_failure() is None
+
+
+def test_close_unblocks_pending_and_late_ocr_download_requests(
+    app: QApplication,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """窗口关闭（含点击进入恢复模式）必须立即解除挂起的 OCR 下载确认，防止退出卡死。"""
+    from PySide6.QtGui import QCloseEvent
+
+    from one_dragon.base.operation.context_download_request_event import (
+        ContextDownloadRequestEvent,
+    )
+    from one_dragon.base.operation.context_event_bus import ContextEventItem
+    from one_dragon_qt.services.resource_update_coordinator import (
+        ResourceUpdateCoordinator,
+    )
+
+    coordinator = ResourceUpdateCoordinator.__new__(ResourceUpdateCoordinator)
+    coordinator._closed = False
+    coordinator._pending_ocr_request = ContextDownloadRequestEvent(title='OCR', note='')
+    coordinator._ocr_waiting = False
+    pending_request = coordinator._pending_ocr_request
+
+    started_recovery: list[bool] = []
+    monkeypatch.setattr(
+        runtime_source,
+        'start_recovery_mode',
+        lambda: started_recovery.append(True),
+    )
+
+    class _CloseWindowStub(MainAppWindowBase):
+        def __init__(self) -> None:
+            QWidget.__init__(self)
+            self._window_closed = False
+            self._start_recovery_on_close = True
+            self.resource_update_coordinator = coordinator
+            self.context_download_request_signal = SimpleNamespace(
+                emit=lambda _data: (_ for _ in ()).throw(AssertionError('窗口关闭后不应再投递信号')),
+            )
+
+    monkeypatch.setattr(
+        'one_dragon_qt.windows.app_window_base.AppWindowBase.closeEvent',
+        lambda _self, ev: ev.accept(),
+    )
+
+    win = _CloseWindowStub()
+    event = QCloseEvent()
+    win._accept_close(event)
+
+    assert pending_request.wait(timeout=0.5) is True
+    assert pending_request.confirmed is False
+    assert coordinator._closed is True
+    assert started_recovery == [True]
+
+    late_request = ContextDownloadRequestEvent(title='OCR', note='')
+    win._emit_download_request(ContextEventItem(ContextDownloadRequestEvent.EVENT_ID, late_request))
+    assert late_request.wait(timeout=0.5) is True
+    assert late_request.confirmed is False

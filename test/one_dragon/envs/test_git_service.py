@@ -1493,7 +1493,7 @@ class TestFetchProgressRemoteCallbacks:
         monkeypatch.setattr(
             git_service_module,
             'discover_repository',
-            lambda path: str(git_dir),
+            lambda *_args: str(git_dir),
         )
         monkeypatch.setattr(
             git_service,
@@ -1675,3 +1675,58 @@ class TestFetchProgressRemoteCallbacks:
         with git_service._temporary_fetch_timeout():
             assert git_service_module.settings.server_connect_timeout == 30000
             assert git_service_module.settings.server_timeout == 30000
+
+
+def test_discover_git_dir_does_not_traverse_into_parent_repository(
+    tmp_path: Path,
+) -> None:
+    parent_repo = tmp_path / 'parent_repo'
+    repo = pygit2.init_repository(str(parent_repo))
+    blob_id = repo.create_blob(b'parent\n')
+    tree_builder = repo.TreeBuilder()
+    tree_builder.insert('README.md', blob_id, pygit2.GIT_FILEMODE_BLOB)
+    signature = pygit2.Signature('test', 'test@example.com')
+    repo.create_commit(
+        'refs/heads/main', signature, signature, 'init', tree_builder.write(), [],
+    )
+    repo.set_head('refs/heads/main')
+    repo.checkout_head(strategy=pygit2.enums.CheckoutStrategy.FORCE)
+    repo.free()
+
+    nested_app_dir = parent_repo / 'deploy' / 'dist' / 'app'
+    nested_app_dir.mkdir(parents=True)
+
+    nested_service = GitService(
+        SimpleNamespace(),
+        create_repo_config(),
+        repo_dir=str(nested_app_dir),
+    )
+    assert nested_service.check_repo_exists() is False
+    assert nested_service.get_uncommitted_changes_snapshot() == ()
+    with pytest.raises(ValueError, match='不是有效的 Git 仓库'):
+        nested_service._open_repo()
+
+    parent_service = GitService(
+        SimpleNamespace(),
+        create_repo_config(),
+        repo_dir=str(parent_repo),
+    )
+    assert parent_service.check_repo_exists() is True
+
+    # 确认 linked worktree 根目录仍能被正常识别，不被 ceiling_dirs 误挡
+    worktree_git_dir = parent_repo / '.git' / 'worktrees' / 'wt'
+    worktree_git_dir.mkdir(parents=True)
+    (worktree_git_dir / 'commondir').write_text('../..\n', encoding='utf-8')
+    (worktree_git_dir / 'HEAD').write_text('ref: refs/heads/main\n', encoding='utf-8')
+    worktree_dir = tmp_path / 'linked_wt'
+    worktree_dir.mkdir()
+    (worktree_dir / '.git').write_text(
+        f'gitdir: {worktree_git_dir.as_posix()}\n',
+        encoding='utf-8',
+    )
+    worktree_service = GitService(
+        SimpleNamespace(),
+        create_repo_config(),
+        repo_dir=str(worktree_dir),
+    )
+    assert worktree_service.check_repo_exists() is True

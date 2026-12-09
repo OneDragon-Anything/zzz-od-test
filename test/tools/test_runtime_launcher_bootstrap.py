@@ -491,3 +491,68 @@ def test_sync_failure_with_broken_entry_enters_recovery(
 
     assert result == 1
     assert calls == ['sync', 'recovery']
+
+
+def test_clear_source_modules_removes_parent_attr_and_namespace_pkg(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """源码更新清模块时，同时移除父包上的旧子模块属性与命名空间包。"""
+    source_root = tmp_path / 'src'
+    parent_pkg = ModuleType('_test_frozen_pkg')
+    child_mod = ModuleType('_test_frozen_pkg.child')
+    child_mod.__file__ = str(source_root / '_test_frozen_pkg' / 'child.py')
+    parent_pkg.child = child_mod  # type: ignore[attr-defined]
+    ns_pkg = ModuleType('_test_ns_pkg')
+    ns_pkg.__path__ = [str(source_root / '_test_ns_pkg')]
+
+    monkeypatch.setitem(sys.modules, '_test_frozen_pkg', parent_pkg)
+    pre_modules = set(sys.modules)
+    monkeypatch.setitem(sys.modules, '_test_frozen_pkg.child', child_mod)
+    monkeypatch.setitem(sys.modules, '_test_ns_pkg', ns_pkg)
+
+    RuntimeLauncherSupervisor._clear_source_modules(pre_modules, source_root)
+
+    assert '_test_frozen_pkg.child' not in sys.modules
+    assert '_test_ns_pkg' not in sys.modules
+    assert not hasattr(parent_pkg, 'child')
+
+
+def test_recovery_and_restart_spawn_with_clean_pyinstaller_env(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """拉起恢复进程和重启应用都应重置 PyInstaller 环境并清除旧源码环境变量。"""
+    from one_dragon.launcher.runtime_launcher_bootstrap import runtime_layout
+    from one_dragon.utils import app_utils, runtime_source
+
+    monkeypatch.setenv(runtime_layout.SOURCE_ROOT_ENV, 'old_src')
+    monkeypatch.setenv(runtime_layout.RUNTIME_MODE_ENV, 'recovery')
+    monkeypatch.setenv(runtime_layout.SOURCE_SYNC_FAILURE_ENV, '{}')
+
+    captured_envs: list[dict[str, str]] = []
+
+    def fake_popen(_cmd, **kwargs):
+        captured_envs.append(kwargs['env'])
+        return None
+
+    monkeypatch.setattr(
+        'one_dragon.launcher.runtime_launcher_bootstrap.launcher.subprocess.Popen',
+        fake_popen,
+    )
+    monkeypatch.setattr(runtime_source.subprocess, 'Popen', fake_popen)
+    monkeypatch.setattr(app_utils.subprocess, 'Popen', fake_popen)
+
+    supervisor = RuntimeLauncherSupervisor(
+        _make_paths(tmp_path), 'v1.2.3', StubRuntimeLauncherProfile(),
+    )
+    supervisor._start_recovery_process('err')
+    runtime_source.start_recovery_mode()
+    app_utils.start_one_dragon(restart=False)
+
+    assert len(captured_envs) == 3
+    for env in captured_envs:
+        assert env['PYINSTALLER_RESET_ENVIRONMENT'] == '1'
+        assert runtime_layout.SOURCE_ROOT_ENV not in env
+        assert runtime_layout.RUNTIME_MODE_ENV not in env
+        assert runtime_layout.SOURCE_SYNC_FAILURE_ENV not in env

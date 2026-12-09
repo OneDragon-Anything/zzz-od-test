@@ -76,3 +76,17 @@ def test_builtin_validator_ignores_pycache(tmp_path: Path) -> None:
     validator.source_root = root
 
     validator._validate_directory_matches_records(set())
+
+
+def test_builtin_validator_rejects_bool_size(tmp_path: Path) -> None:
+    from one_dragon.launcher.runtime_launcher_bootstrap.builtin_source_validator import (
+        BuiltinSourceValidator,
+    )
+
+    validator = BuiltinSourceValidator.__new__(BuiltinSourceValidator)
+    validator.source_root = tmp_path
+    with pytest.raises(ValueError, match='大小无效'):
+        validator._validate_file_record(
+            {'path': 'a.py', 'size': True, 'sha256': '0' * 64},
+            set(),
+        )

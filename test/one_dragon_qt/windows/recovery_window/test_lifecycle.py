@@ -55,6 +55,8 @@ def test_public_window_waits_for_repair_before_close(
     restart = Mock()
     window = recovery_window.RecoveryWindow(ctx, 'v1.2.3', '下游应用', restart)
     assert window.windowTitle() == '下游应用 恢复模式 v1.2.3'
+    assert window.titleBar.downloadQueueButton.isHidden()
+    assert window.titleBar.hBoxLayout.itemAt(0).spacerItem().sizeHint().width() == 12
     assert actions == ['shown']
     window.recovery_interface.active = True
     event = QCloseEvent()
@@ -167,3 +169,43 @@ finally:
         timeout=30, check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_force_confirmation_uses_fluent_message_box_on_window(
+    app: QApplication, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from qfluentwidgets import MessageBox
+
+    from one_dragon_qt.view import recovery_repair_interface as iface_module
+
+    parents: list[QWidget | None] = []
+
+    class FakeMessageBox(MessageBox):
+        def __init__(self, title: str, content: str, parent: QWidget | None = None) -> None:
+            super().__init__(title, content, parent)
+            parents.append(parent)
+
+        def exec(self) -> int:
+            return 1
+
+    monkeypatch.setattr(iface_module, 'MessageBox', FakeMessageBox)
+    parent_window = QWidget()
+    interface = iface_module.RecoveryRepairInterface.__new__(
+        iface_module.RecoveryRepairInterface
+    )
+    QWidget.__init__(interface, parent_window)
+    responses: list[bool] = []
+    interface._running = True
+    interface._force_confirm_dialog = None
+    interface.recovery_adapter = SimpleNamespace(
+        is_active=lambda: True,
+        respond_force_confirmation=responses.append,
+    )
+
+    interface._show_force_confirmation()
+
+    assert parents == [parent_window]
+    assert responses == [True]
+    assert interface._force_confirm_dialog is None
+    parent_window.deleteLater()
+    app.processEvents()

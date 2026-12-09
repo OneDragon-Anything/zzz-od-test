@@ -48,8 +48,13 @@ def _load_repo_config(
     monkeypatch: pytest.MonkeyPatch,
     config_data: dict[str, object],
 ) -> RepoConfig:
-    def fake_yaml_config_init(config: RepoConfig, module_name: str) -> None:
+    def fake_yaml_config_init(
+        config: RepoConfig,
+        module_name: str,
+        prefer_bundled_config: bool = False,
+    ) -> None:
         assert module_name == 'repository'
+        assert prefer_bundled_config is False
         config.data = deepcopy(config_data)
 
     monkeypatch.setattr(repo_config_module.YamlConfig, '__init__', fake_yaml_config_init)

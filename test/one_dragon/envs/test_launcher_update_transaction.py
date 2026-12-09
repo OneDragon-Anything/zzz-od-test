@@ -128,3 +128,41 @@ def test_ensure_replaceable_rejects_cross_volume_staging(
 
     with pytest.raises(RuntimeError):
         LauncherUpdateTransaction().ensure_replaceable('runtime', staging)
+
+
+def test_cleanup_backup_retries_on_permission_error(
+    work_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """重启后旧进程短暂占用备份文件时，清理应短重试并成功删除。"""
+    _install_current(work_dir)
+    _install_backup(work_dir)
+    (work_dir / RUNTIME_UPDATE_MARKER).write_text('runtime:cleanup', encoding='utf-8')
+    attempts = {'unlink': 0, 'rmtree': 0}
+    real_unlink = Path.unlink
+    real_rmtree = module.shutil.rmtree
+
+    def flaky_unlink(self: Path, *args, **kwargs) -> None:
+        if self.name == RUNTIME_LAUNCHER_BACKUP:
+            attempts['unlink'] += 1
+            if attempts['unlink'] == 1:
+                raise PermissionError('locked by exiting process')
+        real_unlink(self, *args, **kwargs)
+
+    def flaky_rmtree(path, *args, **kwargs) -> None:
+        if Path(path).name == RUNTIME_DIR_BACKUP:
+            attempts['rmtree'] += 1
+            if attempts['rmtree'] == 1:
+                raise PermissionError('locked by exiting process')
+        real_rmtree(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'unlink', flaky_unlink)
+    monkeypatch.setattr(module.shutil, 'rmtree', flaky_rmtree)
+    monkeypatch.setattr(module.time, 'sleep', lambda _s: None)
+
+    LauncherUpdateTransaction().restore_interrupted()
+
+    assert attempts == {'unlink': 2, 'rmtree': 2}
+    assert not (work_dir / RUNTIME_LAUNCHER_BACKUP).exists()
+    assert not (work_dir / RUNTIME_DIR_BACKUP).exists()
+    assert not (work_dir / RUNTIME_UPDATE_MARKER).exists()
