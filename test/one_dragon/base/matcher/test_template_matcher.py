@@ -49,7 +49,7 @@ class TestBlackoutFallback:
         area = np.array(cv2_utils.crop_image_only(
             screen, test_context.screen_loader.get_area('战斗画面', '按键-普通攻击').rect))
         unfittable = test_context.tm.match_template_blackout(
-            area, 'battle', 'btn_ban_normal_attack', (10, 9), threshold=0.9, tolerance=2)
+            area, 'battle', 'btn_ban_normal_attack', (10, 9), threshold=0.9)
         before = test_context.tm.match_template(area, 'battle', 'btn_ban_normal_attack', threshold=0.9)
         assert (unfittable.max is None) == (before.max is None)
 
@@ -62,7 +62,7 @@ class TestBlackoutMatch:
         area = cv2_utils.crop_image_only(screen, test_context.screen_loader.get_area('战斗画面', '头像-3-1').rect)
 
         blackout = test_context.tm.match_template_blackout(
-            area, 'battle', 'avatar_1_yeshunguang', (24, 10), threshold=0.8, tolerance=2)
+            area, 'battle', 'avatar_1_yeshunguang', (24, 10), threshold=0.8)
         assert blackout.max is not None, '固定落位应命中前台头像'
 
         sliding = test_context.tm.match_template(area, 'battle', 'avatar_1_yeshunguang', threshold=0.8)
@@ -76,7 +76,7 @@ class TestBlackoutMatch:
         area = cv2_utils.crop_image_only(screen, test_context.screen_loader.get_area('战斗画面', '头像-3-1').rect)
 
         result = test_context.tm.match_template_blackout(
-            area, 'battle', 'avatar_1_yeshunguang', (54, 10), threshold=0.8, tolerance=2)
+            area, 'battle', 'avatar_1_yeshunguang', (54, 10), threshold=0.8)
         assert result.max is None
 
     def test_position_out_of_bounds_returns_empty(self, test_context: TestContext):
@@ -85,5 +85,30 @@ class TestBlackoutMatch:
         area = np.array(cv2_utils.crop_image_only(screen, test_context.screen_loader.get_area('战斗画面', '头像-3-1').rect))
 
         result = test_context.tm.match_template_blackout(
-            area, 'battle', 'avatar_1_yeshunguang', (150, 60), threshold=0.8, tolerance=2)
+            area, 'battle', 'avatar_1_yeshunguang', (150, 60), threshold=0.8)
         assert result.max is None
+
+
+class TestAvatarSlotPosition:
+    """后台槽位落位按槽位给，同尺寸模板在不同槽位会差 1px，共用一个常量就会偏。"""
+
+    def test_back_slot_positions_are_per_slot(self):
+        from zzz_od.auto_battle.auto_battle_agent_context import _AVATAR_POSITION_BACK
+
+        # 843 张 1080p 战斗截图标定结果：头像-3-2 落 10、头像-3-3 与头像-2-2 落 9
+        assert _AVATAR_POSITION_BACK == {1: (10, 10), 2: (9, 10), 3: (9, 10)}
+
+    def test_each_back_slot_hits_with_its_own_position(self, test_context: TestContext):
+        screen = test_context.load_screen('战斗画面', '默认')
+        area_3_2 = cv2_utils.crop_image_only(
+            screen, test_context.screen_loader.get_area('战斗画面', '头像-3-2').rect)
+        area_3_3 = cv2_utils.crop_image_only(
+            screen, test_context.screen_loader.get_area('战斗画面', '头像-3-3').rect)
+
+        hit_3_2 = test_context.tm.match_template_blackout(
+            area_3_2, 'battle', 'avatar_2_sunna', (10, 10), threshold=0.8)
+        assert hit_3_2.max is not None, '头像-3-2 按 (10,10) 应命中'
+
+        hit_3_3 = test_context.tm.match_template_blackout(
+            area_3_3, 'battle', 'avatar_2_zhao', (9, 10), threshold=0.8)
+        assert hit_3_3.max is not None, '头像-3-3 按 (9,10) 应命中'
