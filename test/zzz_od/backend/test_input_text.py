@@ -32,6 +32,17 @@ def test_input_text_clipboard_by_override(mock_pc_clipboard, mock_ctx_game_ready
 
 
 @patch('zzz_od.backend.backend_context.PcClipboard')
+def test_input_text_controller_without_clipboard(mock_pc_clipboard, mock_ctx_game_ready):
+    """云客户端将粘贴请求转为前台控制器输入，并报告实际使用的方式。"""
+    mock_ctx_game_ready.controller.supports_clipboard = False
+    backend = ZzzBackendContext(mock_ctx_game_ready)
+    result = backend.input_text('abc', use_clipboard=True)
+    mock_ctx_game_ready.controller.input_str.assert_called_once_with('abc')
+    mock_pc_clipboard.copy_and_paste.assert_not_called()
+    assert result.method == 'keyboard'
+
+
+@patch('zzz_od.backend.backend_context.PcClipboard')
 def test_input_text_keyboard_by_override(mock_pc_clipboard, mock_ctx_game_ready):
     """use_clipboard=False 强制走逐键(controller.input_str)。"""
     backend = ZzzBackendContext(mock_ctx_game_ready)
