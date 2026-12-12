@@ -206,6 +206,62 @@ def test_new_skip_after_button_disappears_starts_its_own_wait(
     assert clicked_positions(app)[-2:] == [(1750, 75), (1750, 75)]
 
 
+def test_skip_retry_uses_fresh_frame_before_selecting_dialog(
+    app: CommissionAssistantApp, set_time: Callable[[float], None],
+) -> None:
+    """普通对话恢复后，补点引出的确认框应取代上一帧的选项。"""
+    choose_skip(app, [])
+    skip = word('跳过', 1750, 75)
+    set_time(15.1)
+    show(app, skip, word('继续', 1600, 700))
+    app.story_mode()
+    set_time(15.8)
+    show(app, skip, word('出发', 1600, 700))
+    app.ctx.controller.screenshot.side_effect = [
+        (0, app.last_screenshot), (0, [word('确定', 1120, 640)]),
+    ]
+    app.ctx.controller.click.reset_mock()
+    assert app.story_mode().status == '跳过剧情'
+    assert clicked_positions(app) == [(1750, 75), (1120, 640)]
+
+
+@pytest.mark.parametrize('text', ['确认', '确定'])
+@pytest.mark.parametrize('node', ['story_mode', 'dialog_mode'])
+def test_failed_late_confirmation_does_not_click_dialog_option(
+    app: CommissionAssistantApp, set_time: Callable[[float], None], text: str, node: str,
+) -> None:
+    """补点后仍在等确认时，点击失败不得穿过弹窗点击普通选项。"""
+    choose_skip(app, [])
+    set_time(11)
+    show(app, word('跳过', 1750, 75))
+    app.story_mode()
+    set_time(15.5)
+    show(app, word(text, 1120, 640), word('继续', 1600, 700))
+    app.ctx.controller.click.reset_mock()
+    app.ctx.controller.click.side_effect = [False, True]
+    assert getattr(app, node)().status == '等待跳过键和确认框'
+    assert clicked_positions(app) == [(1120, 640)]
+    assert app.story_mode().status == '跳过剧情'
+    assert clicked_positions(app) == [(1120, 640), (1120, 640)]
+
+
+def test_confirmation_expires_during_capture(
+    app: CommissionAssistantApp, set_time: Callable[[float], None], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """截图期间已过期的「确定」不能被点击。"""
+    choose_skip(app, [])
+    set_time(14.99)
+
+    def capture() -> tuple[float, list[OcrMatchResult]]:
+        set_time(15.5)
+        return 15.5, [word('确定', 1120, 640)]
+
+    app.ctx.controller.screenshot.side_effect = capture
+    monkeypatch.setattr(app, 'check_and_update_current_screen', Mock(return_value='大世界-普通'))
+    assert app.dialog_mode().status == '大世界-普通'
+    assert clicked_positions(app) == [(1750, 75)]
+
+
 def test_confirmation_has_priority_over_visible_skip(app):
     choose_skip(app, [])
     dialog = [word('跳过', 1750, 75), word('确定', 1120, 640)]
@@ -213,6 +269,21 @@ def test_confirmation_has_priority_over_visible_skip(app):
     app.ctx.controller.screenshot.return_value = (0, dialog)
     assert app.story_mode().status == '跳过剧情'
     assert clicked_positions(app) == [(1750, 75), (1120, 640)]
+
+
+@pytest.mark.parametrize('original_click_succeeds', [True, False])
+def test_original_confirmation_has_priority_over_alternate(
+    app: CommissionAssistantApp, original_click_succeeds: bool,
+) -> None:
+    """优先尝试原确认按钮，点击失败后保留原有的重试时机。"""
+    original_position = (1150, 650)
+    app.ctx.controller.click.side_effect = (
+        lambda point, **kwargs: point.tuple() != original_position or original_click_succeeds
+    )
+    result = choose_skip(app, [word('确定', 1060, 640), word('确认', *original_position)])
+
+    assert clicked_positions(app) == [(1750, 75), original_position]
+    assert (result.status == '跳过剧情') is original_click_succeeds
 
 
 def test_confirmation_click_can_be_retried(app, monkeypatch):
