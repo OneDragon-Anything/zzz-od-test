@@ -43,3 +43,24 @@ def test_runtime_dir_rename_retries_after_releasing_handles(
     assert calls == {'rename': 2, 'released': 1}
     assert target.is_dir()
     assert not source.exists()
+
+
+@pytest.mark.parametrize('supported', [False, True])
+def test_launcher_capability_controls_update_check_and_backup_recovery(monkeypatch, tmp_path, supported):
+    from unittest.mock import Mock
+
+    service = _create_service()
+    monkeypatch.setattr(service, 'supports_launcher_updates', supported)
+    check = Mock(return_value=('v1.0.0', 'v2.0.0', 'v2.0.0'))
+    monkeypatch.setattr(service, 'get_launcher_version_info', check)
+    monkeypatch.setattr('one_dragon.envs.update_service.detect_running_launcher_type', lambda: 'launcher')
+    monkeypatch.setattr('one_dragon.envs.update_service.os_utils.get_work_dir', lambda: str(tmp_path))
+    backup = tmp_path / 'OneDragon-Launcher.bak.exe'
+    launcher = tmp_path / service.get_launcher_exe_name('launcher')
+    backup.write_bytes(b'windows launcher backup')
+
+    assert service.is_launcher_update_available() is supported
+    assert check.call_count == int(supported)
+    service.restore_interrupted_launcher_update()
+    assert (launcher if supported else backup).read_bytes() == b'windows launcher backup'
+    assert not (backup if supported else launcher).exists()

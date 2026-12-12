@@ -68,6 +68,9 @@ class MockController(ControllerBase):
         self.standard_height: int = standard_height
         self.mock_screenshot: MatLike | None = None
 
+    def set_window_title(self, new_title: str) -> None:
+        self.window_title = new_title
+
     def click(self, pos: Point | None = None, press_time: float = 0, pc_alt: bool = False, gamepad_key: str | None = None) -> bool:
         if pos is None:
             return True
@@ -135,6 +138,15 @@ class TestContext(ZContext):
         ZContext.__init__(self)
 
         self.controller: MockController | None = None
+
+    def create_pc_controller(self) -> MockController:
+        """普通客户端截图用例使用替身设备，仍由正式 init_controller 装配。"""
+        self.game_account_config.update('client_type', 'local', save=False)
+        return MockController(
+            game_config=self.game_config,
+            standard_width=self.project_config.screen_standard_width,
+            standard_height=self.project_config.screen_standard_height,
+        )
 
     def _start_btn_listener(self) -> None:
         """空操作：测试进程不启动全系统的鼠标键盘监听。
@@ -600,12 +612,6 @@ def test_context(request: pytest.FixtureRequest) -> TestContext:
             loaded = ctx.ocr.init_model()
         if not loaded:
             raise RuntimeError('OCR 模型加载失败，看上面的错误日志')
-
-    ctx.controller = MockController(
-        game_config=ctx.game_config,
-        standard_width=ctx.project_config.screen_standard_width,
-        standard_height=ctx.project_config.screen_standard_height,
-    )
 
     _install_ocr_content_memo(ctx.ocr_service, cache_dir=_pytest_cache_dir(request))
 
