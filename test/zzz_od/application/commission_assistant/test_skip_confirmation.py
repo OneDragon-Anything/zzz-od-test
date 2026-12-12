@@ -132,7 +132,7 @@ def test_persistent_skip_yields_to_visible_dialog_options(
         assert app.story_mode().status == '等待跳过键和确认框'
     assert clicked_positions(app) == [(1750, 75), (1750, 75)]
 
-    # 第一个窗口到期后，普通对话持续可点，下一轮跳过仍能及时补点。
+    # 原有的菜单保护到期后，普通对话持续可点，下一轮跳过仍能及时补点。
     for tick, option, expect_skip in [
         (15.1, '继续', False), (16.1, '是的', True), (16.8, '出发', True),
         (17.5, '好', False), (22.0, '回去', True),
@@ -186,7 +186,43 @@ def test_confirmation_alias_expires_five_seconds_after_retry(
     assert clicked_positions(app) == [(1750, 75), (1750, 75), (1600, 700)]
 
 
-def test_new_skip_after_button_disappears_starts_its_own_wait(
+def test_direct_skip_and_retry_do_not_block_dialog_options(
+    app: CommissionAssistantApp, set_time: Callable[[float], None],
+) -> None:
+    """未点击菜单时，直接跳过和补点后都能在同一轮处理新画面的选项。"""
+    skip = word('跳过', 1750, 75)
+    option = (1600, 700)
+    show(app, skip)
+    app.ctx.controller.screenshot.return_value = (0, [word('继续', *option)])
+    assert app.story_mode().status == '点击右方选项'
+    assert clicked_positions(app) == [(1750, 75), option]
+
+    set_time(10.8)
+    show(app, skip)
+    app.ctx.controller.screenshot.side_effect = [(0, [skip]), (0, [word('出发', *option)])]
+    assert app.story_mode().status == '点击右方选项'
+    assert clicked_positions(app) == [(1750, 75), option, (1750, 75), option]
+
+
+def test_skip_does_not_extend_existing_menu_wait(
+    app: CommissionAssistantApp, set_time: Callable[[float], None],
+) -> None:
+    """点击菜单数秒后才出现跳过按钮，仍按菜单的点击时刻恢复普通对话。"""
+    show(app, word('菜单', 1750, 75))
+    assert app.story_mode().status == '点击剧情按钮 菜单'
+    set_time(14)
+    show(app, word('跳过', 1750, 75), word('继续', 1600, 700))
+    assert app.story_mode().status == '等待跳过键和确认框'
+    set_time(14.7)
+    assert app.story_mode().status == '等待跳过键和确认框'
+    assert clicked_positions(app) == [(1750, 75)] * 3
+    set_time(15.1)
+    show(app, word('继续', 1600, 700))
+    assert app.story_mode().status == '点击右方选项'
+    assert clicked_positions(app)[-1] == (1600, 700)
+
+
+def test_new_skip_after_button_disappears_does_not_block_dialog(
     app: CommissionAssistantApp, set_time: Callable[[float], None],
 ) -> None:
     choose_skip(app, [])
@@ -200,10 +236,11 @@ def test_new_skip_after_button_disappears_starts_its_own_wait(
     assert app.story_mode().status == '点击右方选项'
     set_time(21.0)
     show(app, skip, option)
-    assert app.story_mode().status == '等待跳过键和确认框'
-    set_time(21.5)
-    assert app.story_mode().status == '等待跳过键和确认框'
-    assert clicked_positions(app)[-2:] == [(1750, 75), (1750, 75)]
+    assert app.story_mode().status == '点击右方选项'
+    set_time(21.7)
+    show(app, skip, word('出发', 1600, 700))
+    assert app.story_mode().status == '点击右方选项'
+    assert clicked_positions(app)[-4:] == [(1750, 75), (1600, 700)] * 2
 
 
 def test_skip_retry_uses_fresh_frame_before_selecting_dialog(
