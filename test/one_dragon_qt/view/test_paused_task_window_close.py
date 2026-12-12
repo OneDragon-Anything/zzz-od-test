@@ -2,14 +2,26 @@ from threading import Event
 from unittest.mock import MagicMock, PropertyMock
 
 import pytest
+from PySide6.QtCore import QEventLoop, QTimer
+from PySide6.QtWidgets import QApplication, QMessageBox
+
 from one_dragon.base.operation.application.application_run_context import (
     ApplicationRunContext,
     RunFinishReason,
 )
 from one_dragon_qt.view.app_run_interface import AppRunInterface
 from one_dragon_qt.windows.main_app_window_base import MainAppWindowBase
-from PySide6.QtCore import QEventLoop, QTimer
-from PySide6.QtWidgets import QApplication, QMessageBox
+from zzz_od.gui import app as gui
+
+
+def _wait_for_close(app, window):
+    # 嵌套事件循环可能收不到 lastWindowClosed，直接等当前窗口关闭。
+    timeout = QTimer()
+    timeout.setSingleShot(True)
+    timeout.start(3000)
+    while window.isVisible() and timeout.isActive():
+        app.processEvents(QEventLoop.ProcessEventsFlag.WaitForMoreEvents)
+    assert not window.isVisible()
 
 
 def test_closing_paused_task_waits_for_runner_to_finish(monkeypatch):
@@ -40,19 +52,47 @@ def test_closing_paused_task_waits_for_runner_to_finish(monkeypatch):
         assert not window.close()
         ctx.run_context.stop_running.assert_called_once()
         release.set()
-        loop = QEventLoop()
-        app.lastWindowClosed.connect(loop.quit)
-        timeout = QTimer(loop)
-        timeout.setSingleShot(True)
-        timeout.timeout.connect(loop.quit)
-        timeout.start(3000)
-        loop.exec()
-        assert not window.isVisible()
+        _wait_for_close(app, window)
         assert not page.app_runner.isRunning()
     finally:
         release.set()
         page.app_runner.wait(5000)
         window.close()
+
+
+@pytest.mark.parametrize("runner_name", ["init_runner", "_check_version_runner"])
+def test_close_processes_ui_events_until_startup_finishes(monkeypatch, runner_name):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    app = QApplication.instance() or QApplication([])
+    ctx = MagicMock()
+    ctx.project_config.project_name = "test"
+    response = Event()
+
+    def wait_for_ui(*_):
+        response.wait(5)
+
+    ctx.init.side_effect = wait_for_ui
+    monkeypatch.setattr(gui.CheckVersionRunner, "run", wait_for_ui)
+    monkeypatch.setattr(gui.AppWindow, "create_sub_interface", MainAppWindowBase.create_sub_interface)
+    monkeypatch.setattr(gui.AppWindow, "on_ctx_ready", lambda _: None)
+    monkeypatch.setattr(gui.OverlayManager, "create", lambda *args, **kwargs: None)
+    window = gui.AppWindow(ctx)
+    window._launch_timer.stop()
+    runner = getattr(window, runner_name)
+    runner.start()
+    try:
+        assert not window.close()
+        assert window.isVisible()
+        # 模拟初始化在等主线程处理资源下载确认。
+        QTimer.singleShot(0, response.set)
+        _wait_for_close(app, window)
+        assert response.is_set()
+        assert not runner.isRunning()
+    finally:
+        response.set()
+        runner.wait(5000)
+        window.close()
+        app.processEvents()
 
 
 def test_declining_download_cancellation_withdraws_pending_close(monkeypatch):
