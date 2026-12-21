@@ -62,7 +62,6 @@ class TestShowVersionEncoding(unittest.TestCase):
                     f'{DESCRIPTION} {VERSION}',
                 )
 
-    @unittest.skipUnless(os.name == 'nt', '版本查询使用 Windows 启动标志')
     def test_version_query_reads_launcher_output(self) -> None:
         """版本查询在相同本地编码下读取真实的启动器输出。"""
         run = subprocess.run
@@ -70,11 +69,13 @@ class TestShowVersionEncoding(unittest.TestCase):
         for encoding in self.ENCODINGS:
             thread_errors: list[threading.ExceptHookArgs] = []
 
-            def run_launcher(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
+            def run_launcher(
+                command: list[str], *, local_encoding: str = encoding, **kwargs: Any
+            ) -> subprocess.CompletedProcess:
                 self.assertEqual(command, ['test-launcher.exe', '--version'])
                 return run(
                     [sys.executable, '-X', 'utf8=0', '-B', '-c', SHOW_VERSION_SCRIPT],
-                    **{**kwargs, 'env': launcher_env(encoding)},
+                    **{**kwargs, 'env': launcher_env(local_encoding)},
                 )
 
             with (

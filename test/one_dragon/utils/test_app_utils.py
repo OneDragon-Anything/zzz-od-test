@@ -7,12 +7,41 @@ import sys
 import threading
 import unittest
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+
+import pytest
 
 from one_dragon.utils import app_utils
 
 
-@unittest.skipUnless(os.name == 'nt', '版本查询使用 Windows 启动标志')
+@pytest.mark.parametrize('restart', [False, True])
+def test_finder_launches_registered_project_bundle(tmp_path, monkeypatch, restart):
+    from PySide6 import QtCore
+
+    bundle = tmp_path / '应用程序' / '绝区零一条龙.app'
+    bundle.mkdir(parents=True)
+    registration = tmp_path / '.install' / 'macos' / 'gui-path'
+    registration.parent.mkdir(parents=True)
+    registration.write_text(str(bundle))
+    monkeypatch.setattr(app_utils.os_utils, 'get_work_dir', lambda: str(tmp_path))
+    monkeypatch.setattr(sys, 'platform', 'darwin')
+    run = Mock()
+    monkeypatch.setattr(subprocess, 'run', run)
+    application = Mock()
+    monkeypatch.setattr(QtCore, 'QCoreApplication', application)
+
+    app_utils.start_one_dragon(restart=restart)
+    flags = ['-n'] if restart else []
+    run.assert_called_once_with(['/usr/bin/open', *flags, str(bundle)], check=True)
+    assert application.quit.call_count == int(restart)
+
+    run.side_effect = subprocess.CalledProcessError(1, 'open')
+    application.reset_mock()
+    with pytest.raises(subprocess.CalledProcessError):
+        app_utils.start_one_dragon(restart=restart)
+    application.quit.assert_not_called()
+
+
 class TestExeVersionEncoding(unittest.TestCase):
     """通过真实管道验证编码边界，不启动游戏或启动器。"""
 
@@ -32,7 +61,9 @@ class TestExeVersionEncoding(unittest.TestCase):
 
         def run_fixture(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
             self.assertEqual(command, ['test-launcher.exe', '--version'])
-            self.assertEqual(kwargs['env']['__COMPAT_LAYER'], 'RunAsInvoker')
+            expected_layer = 'RunAsInvoker' if os.name == 'nt' else original_env['__COMPAT_LAYER']
+            self.assertEqual(kwargs['env'].get('__COMPAT_LAYER'), expected_layer)
+            self.assertEqual(kwargs['creationflags'], getattr(subprocess, 'CREATE_NO_WINDOW', 0))
             self.assertEqual(kwargs['env']['PYINSTALLER_RESET_ENVIRONMENT'], '1')
             self.assertEqual(kwargs['env'].get('PYTHONUTF8'), original_env['PYTHONUTF8'])
             script = (
@@ -65,7 +96,7 @@ class TestExeVersionEncoding(unittest.TestCase):
     def test_utf8_output_with_non_utf8_locale(self) -> None:
         """不能为兼容本地编码而破坏 UTF-8 版本输出。"""
         self.assertEqual(
-            self.query_version('启动器 v2.6.0\n'.encode('utf-8')),
+            self.query_version('启动器 v2.6.0\n'.encode()),
             'v2.6.0',
         )
 

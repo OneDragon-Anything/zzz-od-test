@@ -210,7 +210,7 @@ def test_start_run_delegates_to_run_slot() -> None:
     assert ok is True
     assert future is fut
     backend.run_slot._start.assert_called_once_with(
-        "mcp", op_factory=_factory, display_name=None
+        "mcp", op_factory=_factory, display_name=None, refresh_config=backend._refresh_runtime_config
     )
 
 
