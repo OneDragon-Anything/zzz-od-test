@@ -15,6 +15,17 @@ if TYPE_CHECKING:
     from test.conftest import TestContext
 
 _KEY = 'scx-12345-AbCdEfGhIjKlMnOpQrStUvWx'
+_INVALID_KEY_MESSAGE = 'PUSH_KEY 格式无效，应为 scx-<uid>-24位base62'
+
+
+def _mock_response(status_code: int = 200, payload: dict | None = None) -> MagicMock:
+    response = MagicMock()
+    response.status_code = status_code
+    if payload is None:
+        response.json.side_effect = ValueError('invalid json')
+    else:
+        response.json.return_value = payload
+    return response
 
 
 class TestServerChanMax:
@@ -48,9 +59,12 @@ class TestServerChanMax:
         [
             ('', 'PUSH_KEY 不能为空'),
             ('   ', 'PUSH_KEY 不能为空'),
-            ('SCX-12345-AbCdEf', 'PUSH_KEY 格式无效，应为 scx-<uid>-<token>'),
-            ('scx-0-abc', 'PUSH_KEY 格式无效，应为 scx-<uid>-<token>'),
-            ('scx-01-abc', 'PUSH_KEY 格式无效，应为 scx-<uid>-<token>'),
+            ('SCX-12345-AbCdEfGhIjKlMnOpQrStUvWx', _INVALID_KEY_MESSAGE),
+            ('scx-0-AbCdEfGhIjKlMnOpQrStUvWx', _INVALID_KEY_MESSAGE),
+            ('scx-01-AbCdEfGhIjKlMnOpQrStUvWx', _INVALID_KEY_MESSAGE),
+            ('scx-12345-AbCdEf', _INVALID_KEY_MESSAGE),
+            ('scx-12345-AbCdEfGhIjKlMnOpQrStUvWx!', _INVALID_KEY_MESSAGE),
+            ('scx-12345-AbCd\rEfGhIjKlMnOpQrStUvWx', _INVALID_KEY_MESSAGE),
         ]
     )
     def test_validate_config_rejects_invalid_key(self, sendkey: str, expected_message: str) -> None:
@@ -60,12 +74,15 @@ class TestServerChanMax:
         if sendkey.strip():
             assert sendkey.strip() not in message
 
+    def test_validate_config_accepts_valid_key(self) -> None:
+        assert ServerChanMax().validate_config({'PUSH_KEY': f' {_KEY} '}) == (True, '配置验证通过')
+
     def test_push_builds_v1_request(self, monkeypatch: pytest.MonkeyPatch) -> None:
         calls: list[tuple[str, dict]] = []
 
         def fake_post(url: str, **kwargs) -> MagicMock:
             calls.append((url, kwargs))
-            return MagicMock()
+            return _mock_response(200, {'pushid': '1', 'message_id': '1'})
 
         monkeypatch.setattr(server_chan_max.requests, 'post', fake_post)
 
@@ -109,16 +126,61 @@ class TestServerChanMax:
         assert kwargs['json'] == {'title': '标题', 'desp': '内容'}
         assert kwargs['proxies'] == {'http': None, 'https': None, 'all': None}
 
-    def test_push_http_error_does_not_leak_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        response = requests.Response()
-        response.status_code = 401
-        response.reason = 'Unauthorized'
-        response.url = 'https://12345.max.ft07.com/v1/send'
-        monkeypatch.setattr(server_chan_max.requests, 'post', lambda *args, **kwargs: response)
-        monkeypatch.setattr(server_chan_max.log, 'error', lambda *args, **kwargs: None)
+    def test_push_requires_message_id_in_success_response(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(
+            server_chan_max.requests,
+            'post',
+            lambda *args, **kwargs: _mock_response(200, {'unexpected': True}),
+        )
 
         ok, message = ServerChanMax().push({'PUSH_KEY': _KEY}, '标题', '内容')
 
         assert not ok
-        assert '401' in message
+        assert '未返回消息 ID' in message
+
+    @pytest.mark.parametrize(
+        ('status_code', 'payload', 'expected_substring'),
+        [
+            (401, {'code': 'invalid_key'}, 'SendKey 无效'),
+            (403, {'error': 'host_mismatch'}, '不匹配'),
+            (429, {'code': 'rate_limited'}, '发送过于频繁'),
+            (429, None, '请求次数超过限制'),
+        ]
+    )
+    def test_push_maps_api_errors(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        status_code: int,
+        payload: dict | None,
+        expected_substring: str,
+    ) -> None:
+        monkeypatch.setattr(
+            server_chan_max.requests,
+            'post',
+            lambda *args, **kwargs: _mock_response(status_code, payload),
+        )
+
+        ok, message = ServerChanMax().push({'PUSH_KEY': _KEY}, '标题', '内容')
+
+        assert not ok
+        assert expected_substring in message
         assert _KEY not in message
+
+    def test_push_request_exception_does_not_leak_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        log_calls: list[tuple] = []
+
+        def fake_post(*args, **kwargs):
+            raise requests.ConnectionError(f'Authorization: Bearer {_KEY}')
+
+        def fake_log(*args, **kwargs) -> None:
+            log_calls.append((args, kwargs))
+
+        monkeypatch.setattr(server_chan_max.requests, 'post', fake_post)
+        monkeypatch.setattr(server_chan_max.log, 'error', fake_log)
+
+        ok, message = ServerChanMax().push({'PUSH_KEY': _KEY}, '标题', '内容')
+
+        assert not ok
+        assert '无法连接推送服务' in message
+        assert _KEY not in message
+        assert _KEY not in str(log_calls)
