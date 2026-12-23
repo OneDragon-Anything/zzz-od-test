@@ -1,5 +1,6 @@
 import json
 import sys
+from argparse import Namespace
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,12 +11,16 @@ import pytest
 from test.harness.fixture_controller import fast_sleep
 
 from one_dragon.base.config.one_dragon_config import InstanceRun, OneDragonInstance
-from one_dragon.base.operation.application import application_const
+from one_dragon.base.operation.application import (
+    application_const,
+    application_run_context,
+)
 from one_dragon.base.operation.application.application_group_config import (
     ApplicationGroupConfigItem,
 )
 from one_dragon.base.operation.application.application_run_context import (
     ApplicationRunContext,
+    RunFinishReason,
 )
 from one_dragon.base.operation.one_dragon_app import OneDragonApp
 from one_dragon.base.operation.operation_base import OperationResult
@@ -199,3 +204,88 @@ def test_shutdown_exception_preserves_first_finish(
 
     report = json.loads(report_path.read_text(encoding='utf-8'))
     assert (report['status'], report['message']) == ('not_started', '未找到有效的实例')
+
+
+def test_legacy_arguments_without_result(
+    launcher_context: MagicMock, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    app = _stub_app(launcher_context, 'mail', '邮件')
+    app.execute.return_value = OperationResult(success=True)
+    launcher_context.app_group_manager.get_group_config.return_value = SimpleNamespace(
+        app_list=[ApplicationGroupConfigItem(app.app_id, enabled=True)],
+    )
+    monkeypatch.chdir(tmp_path)
+    args = Namespace(instance='', close_game=False, shutdown=None, hibernate=False, sleep=False)
+
+    with fast_sleep():
+        ApplicationLauncher().main(args)
+
+    app.execute.assert_called()
+    assert launcher_context.run_context.last_run_result.finish_reason == RunFinishReason.COMPLETED
+    assert launcher_context.run_context.run_report is None
+    assert list(tmp_path.rglob('*.json')) == []
+
+
+def test_context_setup_interrupt_stops_report(
+    launcher_context: MagicMock, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    interrupt = KeyboardInterrupt()
+    launcher_context.init_async.side_effect = interrupt
+    report_path = tmp_path / '停止.json'
+
+    with pytest.raises(KeyboardInterrupt) as caught:
+        _run_cli(monkeypatch, '--result', str(report_path))
+
+    assert caught.value is interrupt
+    report = json.loads(report_path.read_text(encoding='utf-8'))
+    assert (report['status'], report['message']) == ('stopped', '运行已停止')
+    assert report['ended_at'] is not None
+
+
+def test_initialization_wait_interrupt_stops_report(
+    launcher_context: MagicMock, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    interrupt = KeyboardInterrupt()
+    launcher_context.ready_for_application = False
+    monkeypatch.setattr(application_run_context, 'time', SimpleNamespace(
+        time=MagicMock(return_value=0), sleep=MagicMock(side_effect=interrupt),
+    ))
+    report_path = tmp_path / '停止.json'
+
+    with pytest.raises(KeyboardInterrupt) as caught:
+        _run_cli(monkeypatch, '--result', str(report_path))
+
+    assert caught.value is interrupt
+    report = json.loads(report_path.read_text(encoding='utf-8'))
+    assert (report['status'], report['message']) == ('stopped', '运行已停止')
+    assert report['ended_at'] is not None
+
+
+@pytest.mark.parametrize('report_requested', [True, False], ids=['有报告', '无报告'])
+def test_task_interrupt_propagates_and_stops_run(
+    launcher_context: MagicMock, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, report_requested: bool,
+) -> None:
+    interrupt = KeyboardInterrupt()
+    app = _stub_app(launcher_context, 'mail', '邮件')
+    app.execute.side_effect = interrupt
+    launcher_context.app_group_manager.get_group_config.return_value = SimpleNamespace(
+        app_list=[ApplicationGroupConfigItem(app.app_id, enabled=True)],
+    )
+    report_path = tmp_path / '停止.json'
+    args = ['--result', str(report_path)] if report_requested else []
+
+    with pytest.raises(KeyboardInterrupt) as caught:
+        _run_cli(monkeypatch, *args)
+
+    assert caught.value is interrupt
+    run_context = launcher_context.run_context
+    assert run_context.is_context_stop
+    assert run_context.last_run_result.finish_reason == RunFinishReason.STOPPED
+    if report_requested:
+        report = json.loads(report_path.read_text(encoding='utf-8'))
+        assert (report['status'], report['message']) == ('stopped', '运行已停止')
+        assert report['ended_at'] is not None
+        instance, = report['instances']
+        task, = instance['apps']
+        assert task['status'] == 'stopped'
+        assert task['ended_at'] is not None
