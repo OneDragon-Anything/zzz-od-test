@@ -88,6 +88,20 @@ class TestBlackoutMatch:
             area, 'battle', 'avatar_1_yeshunguang', (150, 60), threshold=0.8)
         assert result.max is None
 
+    def test_x_tolerance_recovers_one_pixel_jitter(self, test_context: TestContext):
+        """同一槽位横向会差 1px：x_tolerance=1 应找回与正位同分的结果。"""
+        screen = test_context.load_screen('战斗画面', '默认')
+        area = cv2_utils.crop_image_only(screen, test_context.screen_loader.get_area('战斗画面', '头像-3-1').rect)
+
+        aligned = test_context.tm.match_template_blackout(
+            area, 'battle', 'avatar_1_yeshunguang', (24, 10), threshold=0.8)
+        recovered = test_context.tm.match_template_blackout(
+            area, 'battle', 'avatar_1_yeshunguang', (25, 10), threshold=0.8, x_tolerance=1)
+        assert aligned.max is not None
+        assert recovered.max is not None
+        assert recovered.max.x == aligned.max.x
+        assert abs(recovered.max.confidence - aligned.max.confidence) < 1e-9
+
 
 class TestAvatarSlotPosition:
     """后台槽位落位按槽位给，同尺寸模板在不同槽位会差 1px，共用一个常量就会偏。"""
@@ -95,8 +109,8 @@ class TestAvatarSlotPosition:
     def test_back_slot_positions_are_per_slot(self):
         from zzz_od.auto_battle.auto_battle_agent_context import _AVATAR_POSITION_BACK
 
-        # 843 张 1080p 战斗截图标定结果：头像-3-2 落 10、头像-3-3 与头像-2-2 落 9
-        assert _AVATAR_POSITION_BACK == {1: (10, 10), 2: (9, 10), 3: (9, 10)}
+        # 1076 张 1080p 截图滑窗最优点众数：头像-3-2 落 10、头像-3-3 落 10（510/520 帧）、头像-2-2 落 9
+        assert _AVATAR_POSITION_BACK == {1: (10, 10), 2: (10, 10), 3: (9, 10)}
 
     def test_each_back_slot_hits_with_its_own_position(self, test_context: TestContext):
         screen = test_context.load_screen('战斗画面', '默认')
@@ -110,5 +124,5 @@ class TestAvatarSlotPosition:
         assert hit_3_2.max is not None, '头像-3-2 按 (10,10) 应命中'
 
         hit_3_3 = test_context.tm.match_template_blackout(
-            area_3_3, 'battle', 'avatar_2_zhao', (9, 10), threshold=0.8)
-        assert hit_3_3.max is not None, '头像-3-3 按 (9,10) 应命中'
+            area_3_3, 'battle', 'avatar_2_zhao', (10, 10), threshold=0.8)
+        assert hit_3_3.max is not None, '头像-3-3 按 (10,10) 应命中'
