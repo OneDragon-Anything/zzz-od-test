@@ -109,7 +109,7 @@ class TestAvatarSlotPosition:
     def test_back_slot_positions_are_per_slot(self):
         from zzz_od.auto_battle.auto_battle_agent_context import _AVATAR_POSITION_BACK
 
-        # 1076 张 1080p 截图滑窗最优点众数：头像-3-2 落 10、头像-3-3 落 10（510/520 帧）、头像-2-2 落 9
+        # 后台槽位各自落位：3-2 与 3-3 落 10，2-2 落 9
         assert _AVATAR_POSITION_BACK == {1: (10, 10), 2: (10, 10), 3: (9, 10)}
 
     def test_each_back_slot_hits_with_its_own_position(self, test_context: TestContext):
