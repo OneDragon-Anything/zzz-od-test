@@ -72,8 +72,9 @@ def _real_loader_ctx(tmp_path: Path, *screens: ScreenInfo) -> MagicMock:
     yml_file_dir = tmp_path / 'screen_info'
     yml_file_dir.mkdir()
     loader = _TmpScreenContext(yml_file_dir)
+    assert loader.reload(from_separated_files=True)
     for screen in screens:
-        loader.save_screen(screen)
+        assert loader.save_screen(screen)
     ctx = MagicMock(name='ZContext')
     ctx.ready_for_application = True
     ctx.screen_loader = loader
