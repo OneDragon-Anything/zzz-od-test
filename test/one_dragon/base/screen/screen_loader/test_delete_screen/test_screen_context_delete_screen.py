@@ -1,12 +1,7 @@
-"""ScreenContext.delete_screen 的单元测试：锁「磁盘文件删除失败后重试仍能删掉」。
+"""删除被占用的分档时必须保留记录，以便解除占用后重试。"""
 
-delete_screen 先删分档文件、成功后才动内存记录。顺序反过来时，文件被占用导致 unlink 抛异常后
-内存里已没有这条记录，重试会跳过 unlink 直接重写合并缓存——画面从缓存消失、分档文件却留在
-磁盘上，以后从分档重建时画面又回来。
-"""
 
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -22,8 +17,8 @@ def _loader_with_screen(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, screen_
     loader = ScreenContext()
     monkeypatch.setattr(type(loader), 'yml_file_dir', property(lambda _self: tmp_path))
     monkeypatch.setattr(type(loader), 'merge_yml_file_path', property(lambda _self: tmp_path / '_od_merged.yml'))
-    loader._id_2_screen[screen_id] = MagicMock(screen_id=screen_id)
-    (tmp_path / f'{screen_id}.yml').write_text('screen_id: demo\n', encoding='utf-8')
+    (tmp_path / f'{screen_id}.yml').write_text(f'screen_id: {screen_id}\nscreen_name: demo\n', encoding='utf-8')
+    assert loader.reload(from_separated_files=True)
     return loader
 
 
@@ -31,7 +26,7 @@ def test_delete_screen_removes_file_and_record(monkeypatch: pytest.MonkeyPatch, 
     """正常删除：分档文件与内存记录都没了，合并缓存随之重写。"""
     loader = _loader_with_screen(monkeypatch, tmp_path)
 
-    loader.delete_screen('demo')
+    assert loader.delete_screen('demo') is True
 
     assert not (tmp_path / 'demo.yml').exists()
     assert 'demo' not in loader._id_2_screen
@@ -48,19 +43,18 @@ def test_delete_screen_retry_after_unlink_failure(monkeypatch: pytest.MonkeyPatc
     real_unlink = Path.unlink
     busy = True
 
-    def unlink_or_busy(self: Path, *args, **kwargs) -> None:
-        if busy:
+    def unlink_or_busy(self: Path, missing_ok: bool = False) -> None:
+        if busy and self.name == 'demo.yml':
             raise PermissionError(13, '文件被占用（模拟编辑器锁住分档）')
-        real_unlink(self, *args, **kwargs)
+        real_unlink(self, missing_ok=missing_ok)
 
     monkeypatch.setattr(Path, 'unlink', unlink_or_busy)
 
-    with pytest.raises(PermissionError):
-        loader.delete_screen('demo')
+    assert loader.delete_screen('demo') is False
     assert 'demo' in loader._id_2_screen  # 失败后内存记录原样保留,重试才会再走到 unlink
     assert (tmp_path / 'demo.yml').exists()
 
     busy = False  # 占用解除
-    loader.delete_screen('demo')
+    assert loader.delete_screen('demo') is True
     assert not (tmp_path / 'demo.yml').exists()
     assert 'demo' not in loader._id_2_screen
