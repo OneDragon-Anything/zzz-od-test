@@ -7,15 +7,16 @@ from __future__ import annotations
 
 import os
 import stat
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
+from unittest.mock import MagicMock, patch
 
 import pytest
 import yaml
 
 from one_dragon.base.operation.application.application_factory_manager import (
-    SCREEN_INFO_DIR,
     ApplicationFactoryManager,
 )
 from one_dragon.base.operation.application.plugin_info import PluginInfo, PluginSource
@@ -24,9 +25,11 @@ from one_dragon.base.screen.screen_info import ScreenInfo
 from one_dragon.base.screen.screen_loader import ScreenContext
 from one_dragon.utils import os_utils
 
+WorkDir = tuple[Path, Path]
+
 
 @pytest.fixture()
-def work_dir(tmp_path: Path):
+def work_dir(tmp_path: Path) -> Iterator[WorkDir]:
     original = os_utils.get_work_dir()
     os_utils.set_work_dir(tmp_path)
     screen_dir = tmp_path / 'assets' / 'game_data' / 'screen_info'
@@ -62,7 +65,7 @@ def _make_ctx(screen_dir: Path, plugin_dirs: list[tuple[Path, str]]) -> ScreenCo
     return ctx
 
 
-def test_plugin_screens_survive_all_reload_modes(work_dir) -> None:
+def test_plugin_screens_survive_all_reload_modes(work_dir: WorkDir) -> None:
     """① 四种 reload（init/from_memory/from_separated_files/refresh）后插件画面保留、app_id 正确。"""
     tmp, screen_dir = work_dir
     plugin_dir = tmp / 'plugin_screens'
@@ -86,7 +89,7 @@ def test_plugin_screens_survive_all_reload_modes(work_dir) -> None:
     assert ctx.screen_info_map['plugin_screen'].app_id == 'bagel'
 
 
-def test_plugin_uninstall_disappears_after_non_memory_reload(work_dir) -> None:
+def test_plugin_uninstall_disappears_after_non_memory_reload(work_dir: WorkDir) -> None:
     """② 回调不再返回插件目录 → 非内存重建后插件画面消失，base 保留。"""
     tmp, screen_dir = work_dir
     plugin_dir = tmp / 'plugin_screens'
@@ -108,7 +111,7 @@ def test_plugin_uninstall_disappears_after_non_memory_reload(work_dir) -> None:
     assert 'plugin_screen' not in ctx.screen_info_map
 
 
-def test_conflicts_and_bad_plugin_yaml_are_skipped(work_dir) -> None:
+def test_conflicts_and_bad_plugin_yaml_are_skipped(work_dir: WorkDir) -> None:
     """③ base 同名/同 id 跳过，坏 YAML / 缺 pc_rect 跳过，其它画面正常。"""
     tmp, screen_dir = work_dir
     plugin_dir = tmp / 'plugin_screens'
@@ -121,6 +124,9 @@ def test_conflicts_and_bad_plugin_yaml_are_skipped(work_dir) -> None:
         'bad_area', 'bad_area_screen',
         area_list=[{'area_name': 'broken'}],
     ))
+    _dump(plugin_dir / 'bad_name.yml', {'screen_id': 'bad', 'screen_name': ['bad']})
+    _dump(plugin_dir / 'bad_id.yml', {'screen_id': {}, 'screen_name': 'broken'})
+    _dump(plugin_dir / 'empty.yml', {'screen_id': 'empty', 'screen_name': ' '})
     _dump(plugin_dir / 'good.yml', _screen('good_id', 'good_screen'))
     ctx = _make_ctx(screen_dir, [(plugin_dir, 'bagel')])
 
@@ -131,10 +137,10 @@ def test_conflicts_and_bad_plugin_yaml_are_skipped(work_dir) -> None:
     assert ctx.screen_info_map['good_screen'].app_id == 'bagel'
     assert 'plugin_screen_2' not in ctx.screen_info_map
     assert 'bad_area_screen' not in ctx.screen_info_map
-    assert 'base_screen' in ctx.screen_info_map  # base 未被插件覆盖
+    assert set(ctx.screen_info_map) == {'base_screen', 'base_screen_2', 'good_screen', 'global_screen'}
 
 
-def test_from_memory_keeps_save_edit_without_reading_disk(work_dir, monkeypatch) -> None:
+def test_from_memory_keeps_save_edit_without_reading_disk(work_dir: WorkDir, monkeypatch: pytest.MonkeyPatch) -> None:
     """④ 改插件画面名后 save_screen → from_memory 不重读磁盘也生效。"""
     tmp, screen_dir = work_dir
     plugin_dir = tmp / 'plugin_screens'
@@ -147,7 +153,7 @@ def test_from_memory_keeps_save_edit_without_reading_disk(work_dir, monkeypatch)
     edited.screen_name = 'plugin_screen_renamed'
     ctx.save_screen(edited)
 
-    def _must_not_call(*args, **kwargs):
+    def _must_not_call(*args: Any, **kwargs: Any) -> None:
         raise AssertionError('from_memory 不应重读插件目录')
 
     monkeypatch.setattr(ctx, '_build_extras', _must_not_call)
@@ -157,7 +163,7 @@ def test_from_memory_keeps_save_edit_without_reading_disk(work_dir, monkeypatch)
     assert ctx._extra_screen_ids == {'id_plugin'}
 
 
-def test_from_memory_never_reads_plugin_dirs(work_dir, monkeypatch) -> None:
+def test_from_memory_never_reads_plugin_dirs(work_dir: WorkDir, monkeypatch: pytest.MonkeyPatch) -> None:
     """⑤ from_memory 全程不读插件目录（_build_extras 计数为 0）。"""
     tmp, screen_dir = work_dir
     plugin_dir = tmp / 'plugin_screens'
@@ -168,7 +174,7 @@ def test_from_memory_never_reads_plugin_dirs(work_dir, monkeypatch) -> None:
     calls: list[int] = []
     original = ctx._build_extras
 
-    def _counting(*args, **kwargs):
+    def _counting(*args: Any, **kwargs: Any) -> Any:
         calls.append(1)
         return original(*args, **kwargs)
 
@@ -177,7 +183,7 @@ def test_from_memory_never_reads_plugin_dirs(work_dir, monkeypatch) -> None:
     assert calls == []
 
 
-def _make_plugin_ctx(work_dir) -> tuple[ScreenContext, Path, Path, Path]:
+def _make_plugin_ctx(work_dir: WorkDir) -> tuple[ScreenContext, Path, Path, Path]:
     tmp, screen_dir = work_dir
     _dump(screen_dir / 'base.yml', _screen('id_base', 'base_screen'))
     dir_a = tmp / 'plugin_a'
@@ -195,7 +201,7 @@ def _make_plugin_ctx(work_dir) -> tuple[ScreenContext, Path, Path, Path]:
     ('id_plugin_a', 'base_screen'),  # F2: 插件 name 改成 base 的 name
     ('id_plugin_b', 'plugin_a'),     # F3: 改成另一个插件的 id
 ])
-def test_plugin_screen_edit_cannot_steal_other_screen(work_dir, monkeypatch, new_id, new_name) -> None:
+def test_plugin_screen_edit_cannot_steal_other_screen(work_dir: WorkDir, monkeypatch: pytest.MonkeyPatch, new_id: str, new_name: str) -> None:
     """P1 F1/F2/F3：插件画面改成 base/其它插件的 id 或 name → warning + 拒绝保存。"""
     from one_dragon.base.screen import screen_loader as loader_module
 
@@ -221,7 +227,7 @@ def test_plugin_screen_edit_cannot_steal_other_screen(work_dir, monkeypatch, new
     assert saved['screen_name'] == 'plugin_a'
 
 
-def test_reload_logs_external_caller_and_internal_debug(work_dir) -> None:
+def test_reload_logs_external_caller_and_internal_debug(work_dir: WorkDir) -> None:
     """维护者第 5 点：外部调用 info 带模块名，save 内部 from_memory 重载走 debug。"""
     import logging
 
@@ -267,7 +273,7 @@ def _read_dir(const: Any, attr: str, default: str = 'screen_info') -> str:
 
 def test_screen_info_dir_const_validation(tmp_path: Path) -> None:
     """⑥ SCREEN_INFO_DIR：默认/自定义/空串/.. /绝对路径/C:foo/非 str/'.' 校验。"""
-    assert _read_dir(SimpleNamespace(), 'SCREEN_INFO_DIR', SCREEN_INFO_DIR) == 'screen_info'
+    assert _read_dir(SimpleNamespace(), 'SCREEN_INFO_DIR', PluginInfo.screen_info_dir) == 'screen_info'
     assert _read_dir(SimpleNamespace(SCREEN_INFO_DIR='custom_screens'), 'SCREEN_INFO_DIR') == 'custom_screens'
     assert _read_dir(SimpleNamespace(SCREEN_INFO_DIR=''), 'SCREEN_INFO_DIR') == ''
     assert _read_dir(SimpleNamespace(SCREEN_INFO_DIR='  screens  '), 'SCREEN_INFO_DIR') == 'screens'
@@ -341,7 +347,7 @@ def test_bad_screen_info_dir_marks_scan_failure_but_others_load(tmp_path: Path) 
     assert 'SCREEN_INFO_DIR' in manager.scan_failures[0][1]
 
 
-def test_manual_and_callback_same_dir_loads_once(work_dir) -> None:
+def test_manual_and_callback_same_dir_loads_once(work_dir: WorkDir) -> None:
     """⑦ 手工注入与回调同目录 → 只加载一份，app_id 以回调为准。"""
     tmp, screen_dir = work_dir
     plugin_dir = tmp / 'plugin_screens'
@@ -373,8 +379,6 @@ def test_plugin_info_default_screen_info_dir(tmp_path: Path) -> None:
     assert info.plugin_dir is None or isinstance(info.plugin_dir, Path)
 
 
-# ---------- commit 1: goto_list 过滤 ----------
-
 
 def test_goto_list_filters_invalid_elements() -> None:
     """goto_list 非 str / 空串元素被过滤，正常元素保留且 to_dict 不变。"""
@@ -387,12 +391,12 @@ def test_goto_list_filters_invalid_elements() -> None:
 
 
 @pytest.mark.parametrize('bad_value', ['not-a-list', 1, {'a': 1}, None])
-def test_goto_list_invalid_container_becomes_empty(bad_value) -> None:
+def test_goto_list_invalid_container_becomes_empty(bad_value: Any) -> None:
     area = ScreenArea(area_name='a', screen_name='s', goto_list=bad_value)
     assert area.goto_list == []
 
 
-def test_init_screen_route_skips_bad_goto_elements(work_dir) -> None:
+def test_init_screen_route_skips_bad_goto_elements(work_dir: WorkDir) -> None:
     """init_screen_route 对运行时塞入的坏 goto 元素不抛错。"""
     _tmp, screen_dir = work_dir
     _dump(screen_dir / 'global.yml', _screen(
@@ -410,10 +414,8 @@ def test_init_screen_route_skips_bad_goto_elements(work_dir) -> None:
     assert ctx.screen_route_map['global_screen']['global_screen'].can_go
 
 
-# ---------- commit 2: save/delete 返回 bool、写盘顺序 ----------
 
-
-def test_plugin_screen_rename_success(work_dir) -> None:
+def test_plugin_screen_rename_success(work_dir: WorkDir) -> None:
     """正常唯一改名：新文件写成功、旧文件删除、内存更新。"""
     ctx, dir_a, _dir_b, _tmp = _make_plugin_ctx(work_dir)
     edited = ctx.get_screen('plugin_a', copy=True)
@@ -427,7 +429,7 @@ def test_plugin_screen_rename_success(work_dir) -> None:
     assert ctx._extra_screen_paths['id_plugin_a2'] == dir_a / 'id_plugin_a2.yml'
 
 
-def test_plugin_screen_rename_invalid_id_keeps_old_file(work_dir) -> None:
+def test_plugin_screen_rename_invalid_id_keeps_old_file(work_dir: WorkDir) -> None:
     """非法 id（含路径分隔符）→ False，旧 yml 与内存都保留。"""
     ctx, dir_a, _dir_b, _tmp = _make_plugin_ctx(work_dir)
     edited = ctx.get_screen('plugin_a', copy=True)
@@ -440,7 +442,7 @@ def test_plugin_screen_rename_invalid_id_keeps_old_file(work_dir) -> None:
     assert saved['screen_id'] == 'id_plugin_a'
 
 
-def test_plugin_screen_write_oserror_keeps_old_state(work_dir, monkeypatch) -> None:
+def test_plugin_screen_write_oserror_keeps_old_state(work_dir: WorkDir, monkeypatch: pytest.MonkeyPatch) -> None:
     """写盘 OSError → False，旧文件与内存保持原样，临时文件清理。"""
     from one_dragon.base.screen import screen_loader as loader_module
 
@@ -449,7 +451,7 @@ def test_plugin_screen_write_oserror_keeps_old_state(work_dir, monkeypatch) -> N
     edited = ctx.get_screen('plugin_a', copy=True)
     edited.screen_name = 'plugin_a_renamed'
 
-    def _boom(*args, **kwargs):
+    def _boom(*args: Any, **kwargs: Any) -> None:
         raise OSError('disk full')
 
     monkeypatch.setattr(loader_module.os, 'replace', _boom)
@@ -459,7 +461,7 @@ def test_plugin_screen_write_oserror_keeps_old_state(work_dir, monkeypatch) -> N
     assert list(dir_a.glob('.*.tmp')) == []
 
 
-def test_delete_screen_failure_keeps_memory(work_dir) -> None:
+def test_delete_screen_failure_keeps_memory(work_dir: WorkDir) -> None:
     """删除插件文件失败（只读）→ False，内存与路由不变。"""
     ctx, dir_a, _dir_b, _tmp = _make_plugin_ctx(work_dir)
     file_path = dir_a / 'plugin_a.yml'
@@ -474,52 +476,58 @@ def test_delete_screen_failure_keeps_memory(work_dir) -> None:
     assert 'id_plugin_a' in ctx._extra_screen_ids
 
 
-# ---------- commit 3: backend 消费返回值 ----------
+def test_failed_area_changes_do_not_leak_into_next_save(work_dir: WorkDir) -> None:
+    """失败的增删不得污染查询，也不能随下次成功的编辑落盘。"""
+    from zzz_od.backend.backend_context import ScreenInfoError, ZzzBackendContext
 
-
-def test_backend_area_save_failure_returns_false(work_dir, monkeypatch) -> None:
-    """backend 保存失败时返回 success=False，不再误报成功。"""
-    from unittest.mock import MagicMock
-
-    from zzz_od.backend.backend_context import ZzzBackendContext
-
-    _tmp, screen_dir = work_dir
-    _dump(screen_dir / 'global.yml', _screen('id_global', 'global_screen'))
-    loader = ScreenContext()
-    assert loader.reload(from_separated_files=True) is True
-
-    ctx = MagicMock()
-    ctx.ready_for_application = True
-    ctx.screen_loader = loader
-    ctx.template_loader = MagicMock()
+    loader, directory = _make_base_pair_ctx(work_dir)
+    ctx = MagicMock(ready_for_application=True, screen_loader=loader)
     backend = ZzzBackendContext(ctx)
-
-    monkeypatch.setattr(loader, 'save_screen', lambda screen_info: False)
-    result = backend.upsert_screen_area('global_screen', 'area_a', [1, 2, 3, 4], text='x')
-    assert result['success'] is False
-    assert '保存失败' in result['error']
-    result = backend.delete_screen_area('global_screen', 'area_a')
-    assert result['success'] is False
-    assert '保存失败' in result['error']
-
-
-# ---------- commit 4: init 失败通知 ----------
-
-
-def test_init_reload_failure_dispatches_notify() -> None:
-    """init 的 reload 失败分支复用 ContextNotifyEvent 链路。"""
-    from one_dragon.base.operation import one_dragon_context as context_module
-
-    source = Path(context_module.__file__).read_text(encoding='utf-8')
-    assert 'if not self.screen_loader.reload():' in source
-    assert "ContextNotifyEvent.error('画面配置'" in source
-    assert 'ready_for_application = True' in source
+    backend.upsert_screen_area('base_a', 'keep', [1, 2, 3, 4], text='x')
+    with patch.object(loader, 'save_screen', return_value=False):
+        with pytest.raises(ScreenInfoError, match='保存失败'):
+            backend.upsert_screen_area('base_a', 'failed', [1, 2, 3, 4], text='x')
+        with pytest.raises(ScreenInfoError, match='保存失败'):
+            backend.delete_screen_area('base_a', 'keep')
+    assert [a.area_name for a in loader.get_screen('base_a').area_list] == ['keep']
+    backend.upsert_screen_area('base_a', 'other', [1, 2, 3, 4], text='x')
+    saved = yaml.safe_load((directory / 'id_a.yml').read_bytes())
+    assert [a['area_name'] for a in saved['area_list']] == ['keep', 'other']
 
 
-# ---------- 终审 P1：base 之间冲突 / 目标文件占用 ----------
+@pytest.mark.parametrize('invalid', ['- [', 'screen_id: a', '- {}', ''])
+def test_failed_init_blocks_writes_until_base_recovers(work_dir: WorkDir, invalid: str) -> None:
+    """首次加载失败后，刷新插件或重算内存都不能赋予写权限。"""
+    from one_dragon.base.operation import one_dragon_context as od
+    from zzz_od.backend.backend_context import ScreenInfoError, ZzzBackendContext
+
+    _, directory = work_dir
+    loader = ScreenContext()
+    _dump(directory / 'a.yml', _screen('a', 'A'))
+    loader.merge_yml_file_path.write_text(invalid, encoding='utf-8')
+    before = {p.name: p.read_bytes() for p in directory.iterdir()}
+    ctx = MagicMock(screen_loader=loader, _application_registered=True)
+    ctx.custom_config.ui_language = 'zh_CN'
+    ctx.env_config.is_gh_proxy = False
+    with patch.object(od.i18_utils, 'update_default_lang'), patch.object(od.log_utils, 'set_log_level'):
+        od.OneDragonContext.init(ctx)
+    ctx.dispatch_event.assert_called_once()
+    assert ctx.dispatch_event.call_args.args[0] == od.ContextNotifyEvent.EVENT_ID
+    assert ctx.ready_for_application
+    loader.reload_extra_screens()
+    loader.reload(from_memory=True)
+    backend = ZzzBackendContext(ctx)
+    with pytest.raises(ScreenInfoError):
+        backend.create_screen('new', 'N')
+    assert not loader.save()
+    assert not loader.delete_screen('a')
+    assert {p.name: p.read_bytes() for p in directory.iterdir()} == before
+    assert loader.reload(from_separated_files=True)
+    backend.create_screen('new', 'N')
+    assert {item['screen_id'] for item in yaml.safe_load(loader.merge_yml_file_path.read_bytes())} == {'a', 'new'}
 
 
-def _make_base_pair_ctx(work_dir) -> tuple[ScreenContext, Path]:
+def _make_base_pair_ctx(work_dir: WorkDir) -> tuple[ScreenContext, Path]:
     _tmp, screen_dir = work_dir
     _dump(screen_dir / 'id_a.yml', _screen('id_a', 'base_a'))
     _dump(screen_dir / 'id_b.yml', _screen('id_b', 'base_b'))
@@ -532,7 +540,7 @@ def _make_base_pair_ctx(work_dir) -> tuple[ScreenContext, Path]:
     ('id_b', 'base_a'),  # 改 id 撞 B
     ('id_a', 'base_b'),  # 改 name 撞 B
 ])
-def test_base_rename_conflicts_with_other_base(work_dir, monkeypatch, new_id, new_name) -> None:
+def test_base_rename_conflicts_with_other_base(work_dir: WorkDir, monkeypatch: pytest.MonkeyPatch, new_id: str, new_name: str) -> None:
     """base 画面改名撞另一 base 的 id/name → False，A/B 与文件都保持原样。"""
     from one_dragon.base.screen import screen_loader as loader_module
 
@@ -557,7 +565,7 @@ def test_base_rename_conflicts_with_other_base(work_dir, monkeypatch, new_id, ne
     assert (screen_dir / 'id_b.yml').read_bytes() == file_b_before
 
 
-def test_new_base_screen_conflicts_with_other_base(work_dir) -> None:
+def test_new_base_screen_conflicts_with_other_base(work_dir: WorkDir) -> None:
     """新建 base 撞已有 base 的 id/name → False，已有画面不受影响。"""
     ctx, _screen_dir = _make_base_pair_ctx(work_dir)
 
@@ -572,7 +580,7 @@ def test_new_base_screen_conflicts_with_other_base(work_dir) -> None:
     assert 'new_screen' not in ctx.screen_info_map
 
 
-def test_base_rename_success_regression(work_dir) -> None:
+def test_base_rename_success_regression(work_dir: WorkDir) -> None:
     """base 正常唯一改名仍成功：新文件写入、旧文件删除、内存更新。"""
     ctx, screen_dir = _make_base_pair_ctx(work_dir)
     edited = ctx.get_screen('base_a', copy=True)
@@ -586,7 +594,7 @@ def test_base_rename_success_regression(work_dir) -> None:
     assert ctx.screen_info_map['base_b'].screen_id == 'id_b'
 
 
-def test_plugin_rename_target_file_occupied(work_dir) -> None:
+def test_plugin_rename_target_file_occupied(work_dir: WorkDir) -> None:
     """插件画面改成 other（other.yml 已存在）→ False，两个 yml 内容都不变。"""
     tmp, screen_dir = work_dir
     _dump(screen_dir / 'global.yml', _screen('id_global', 'global_screen'))
@@ -612,7 +620,7 @@ def test_plugin_rename_target_file_occupied(work_dir) -> None:
     assert ctx._extra_screen_ids == {'id_plugin', 'id_other'}
 
 
-def test_base_new_screen_target_file_occupied(work_dir) -> None:
+def test_base_new_screen_target_file_occupied(work_dir: WorkDir) -> None:
     """新建 base 时目标 yml 已存在（未被加载的孤儿文件）→ False，孤儿文件不变。"""
     ctx, screen_dir = _make_base_pair_ctx(work_dir)
     orphan = screen_dir / 'id_new.yml'
@@ -627,27 +635,129 @@ def test_base_new_screen_target_file_occupied(work_dir) -> None:
     assert ctx.screen_info_map['base_a'].screen_id == 'id_a'
 
 
+def test_merge_clicked_rejects_broken_source(work_dir: WorkDir) -> None:
+    """更新按钮应报告重载失败，保留原缓存和选择状态。"""
+    from one_dragon_qt.view.devtools.devtools_screen_manage_interface import (
+        DevtoolsScreenManageInterface,
+    )
+
+    loader, directory = _make_base_pair_ctx(work_dir)
+    loader.save()
+    before = loader.merge_yml_file_path.read_bytes()
+    (directory / 'bad.yml').write_text('- [', encoding='utf-8')
+    ui = MagicMock()
+    ui.ctx.screen_loader = loader
+    DevtoolsScreenManageInterface._on_merge_clicked(ui)
+    ui.show_info_bar.assert_called_once()
+    ui._existed_yml_update.signal.emit.assert_not_called()
+    assert loader.merge_yml_file_path.read_bytes() == before
+    assert loader.get_screen('base_a').screen_id == 'id_a'
 
 
+def test_delete_uses_loaded_identity_only(work_dir: WorkDir) -> None:
+    """草稿不能删除未登记分档，编辑中的新 ID 也不能指定另一个删除目标。"""
+    from one_dragon_qt.view.devtools.devtools_screen_manage_interface import (
+        DevtoolsScreenManageInterface,
+    )
 
-# ---------- devtools merge 失败提示 ----------
+    loader, directory = _make_base_pair_ctx(work_dir)
+    orphan = directory / 'orphan.yml'
+    _dump(orphan, _screen('orphan', 'orphan'))
+    assert not loader.delete_screen('orphan')
+    assert not loader.merge_yml_file_path.exists()
+    ui = MagicMock()
+    ui.ctx.screen_loader = loader
+    ui.chosen_screen = ScreenInfo({})
+    ui.chosen_screen.screen_id = 'orphan'
+    DevtoolsScreenManageInterface._on_delete_clicked(ui)
+    assert orphan.exists()
+    ui.chosen_screen = loader.get_screen('base_a', copy=True)
+    ui.chosen_screen.screen_id = 'id_b'
+    DevtoolsScreenManageInterface._on_delete_clicked(ui)
+    assert (directory / 'id_b.yml').exists()
+    assert not (directory / 'id_a.yml').exists()
 
 
-def test_merge_clicked_shows_info_bar_on_reload_failure() -> None:
-    """merge 失败时除日志外还要 show_info_bar，避免静默。"""
-    import ast
+@pytest.mark.parametrize('plugin', [True, False])
+def test_rename_retries_after_old_file_unlock(work_dir: WorkDir, plugin: bool) -> None:
+    """旧文件无法删除时保留原始身份，解除占用后重试应能从磁盘重建。"""
+    if plugin:
+        loader, directory, _, _ = _make_plugin_ctx(work_dir)
+        old, name = directory / 'plugin_a.yml', 'plugin_a'
+    else:
+        loader, directory = _make_base_pair_ctx(work_dir)
+        old, name = directory / 'id_a.yml', 'base_a'
+    loader.save()
+    before = loader.merge_yml_file_path.read_bytes()
+    edit = loader.get_screen(name, copy=True)
+    original = edit.screen_id
+    edit.screen_id = 'z'
+    old.chmod(stat.S_IREAD)
+    try:
+        assert not loader.save_screen(edit)
+    finally:
+        old.chmod(stat.S_IWRITE)
+    assert edit.old_screen_id == loader.get_screen(name).screen_id == original
+    assert loader.merge_yml_file_path.read_bytes() == before
+    assert not (directory / 'z.yml').exists()
+    assert loader.save_screen(edit)
+    assert not old.exists()
+    assert loader.reload(from_separated_files=True)
+    assert loader.get_screen(name).screen_id == 'z'
 
-    import one_dragon
 
-    src_root = Path(one_dragon.__file__).resolve().parents[1]
-    source = (
-        src_root / 'one_dragon_qt/view/devtools/devtools_screen_manage_interface.py'
-    ).read_text(encoding='utf-8')
-    segment = None
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.FunctionDef) and node.name == '_on_merge_clicked':
-            segment = ast.get_source_segment(source, node)
-    assert segment is not None
-    assert 'if not self.ctx.screen_loader.reload(' in segment
-    assert 'show_info_bar(' in segment
-    assert "'重载失败'" in segment
+@pytest.mark.parametrize('action', ['edit', 'delete', 'rename', 'create'])
+def test_cache_write_failure_keeps_files_and_indexes(work_dir: WorkDir, action: str) -> None:
+    """只读合并缓存不能留下半次编辑、删除、改名或新建。"""
+    loader, directory = _make_base_pair_ctx(work_dir)
+    loader.save()
+    before = {p.name: p.read_bytes() for p in directory.iterdir()}
+    edit = loader.get_screen('base_a', copy=True)
+    edit.screen_name = 'changed'
+    if action == 'rename':
+        edit.screen_id = 'z'
+    elif action == 'create':
+        edit = ScreenInfo(_screen('z', 'new'))
+    loader.merge_yml_file_path.chmod(stat.S_IREAD)
+    try:
+        result = loader.delete_screen('id_a') if action == 'delete' else loader.save_screen(edit)
+        assert result is False
+    finally:
+        loader.merge_yml_file_path.chmod(stat.S_IWRITE)
+    assert {p.name: p.read_bytes() for p in directory.iterdir()} == before
+    assert loader._id_2_screen['id_a'] is loader.get_screen('base_a')
+    assert set(loader.screen_route_map) == {'base_a', 'base_b'}
+    assert [s.screen_id for s in loader.screen_info_list] == ['id_a', 'id_b']
+
+
+def test_memory_and_fallback_preserve_plugin_order(work_dir: WorkDir) -> None:
+    """精准识别取第一个命中，插件顺序必须与磁盘加载一致。"""
+    tmp, directory = work_dir
+    plugin = tmp / 'screens'
+    for i in range(12):
+        _dump(plugin / f'{i:02}.yml', _screen(f'p{i}', f'P{i}'))
+    loader = _make_ctx(directory, [(plugin, 'app')])
+    assert loader.reload(from_separated_files=True)
+    expected = [s.screen_id for s in loader.screen_info_list]
+    assert loader.reload(from_memory=True)
+    assert [s.screen_id for s in loader.screen_info_list] == expected
+    loader.set_extra_screen_source(MagicMock(side_effect=OSError))
+    assert loader.reload(from_separated_files=True)
+    assert [s.screen_id for s in loader.screen_info_list] == expected
+
+
+@pytest.mark.parametrize('plugin', [True, False])
+def test_rename_does_not_replace_another_hardlink(work_dir: WorkDir, plugin: bool) -> None:
+    """两个目录项可指向相同的物理文件，改名仍需拒绝占用目标。"""
+    if plugin:
+        loader, directory, _, _ = _make_plugin_ctx(work_dir)
+        old, name = directory / 'plugin_a.yml', 'plugin_a'
+    else:
+        loader, directory = _make_base_pair_ctx(work_dir)
+        old, name = directory / 'id_a.yml', 'base_a'
+    target = directory / 'z.yml'
+    target.hardlink_to(old)
+    edit = loader.get_screen(name, copy=True)
+    edit.screen_id = 'z'
+    assert not loader.save_screen(edit)
+    assert target.samefile(old)
