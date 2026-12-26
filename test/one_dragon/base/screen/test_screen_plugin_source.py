@@ -429,11 +429,12 @@ def test_plugin_screen_rename_success(work_dir: WorkDir) -> None:
     assert ctx._extra_screen_paths['id_plugin_a2'] == dir_a / 'id_plugin_a2.yml'
 
 
-def test_plugin_screen_rename_invalid_id_keeps_old_file(work_dir: WorkDir) -> None:
+@pytest.mark.parametrize('invalid', ['bad/id', '', ' ', '_od_merged', 'bad\\id'])
+def test_plugin_screen_rename_invalid_id_keeps_old_file(work_dir: WorkDir, invalid: str) -> None:
     """非法 id（含路径分隔符）→ False，旧 yml 与内存都保留。"""
     ctx, dir_a, _dir_b, _tmp = _make_plugin_ctx(work_dir)
     edited = ctx.get_screen('plugin_a', copy=True)
-    edited.screen_id = 'bad/id'
+    edited.screen_id = invalid
 
     assert ctx.save_screen(edited) is False
     assert (dir_a / 'plugin_a.yml').exists()
@@ -578,6 +579,7 @@ def test_new_base_screen_conflicts_with_other_base(work_dir: WorkDir) -> None:
     assert ctx.screen_info_map['base_a'].screen_id == 'id_a'
     assert ctx.screen_info_map['base_b'].screen_id == 'id_b'
     assert 'new_screen' not in ctx.screen_info_map
+    assert not ctx.save_screen(ScreenInfo(_screen('id_b', 'new_screen')))
 
 
 def test_base_rename_success_regression(work_dir: WorkDir) -> None:
@@ -590,7 +592,10 @@ def test_base_rename_success_regression(work_dir: WorkDir) -> None:
     assert ctx.save_screen(edited) is True
     assert (screen_dir / 'id_a2.yml').exists()
     assert not (screen_dir / 'id_a.yml').exists()
-    assert ctx.screen_info_map['base_a2'].screen_id == 'id_a2'
+    edited.screen_id = 'uncommitted'
+    edited.screen_name = 'draft'
+    assert ctx.get_screen('base_a2').screen_id == 'id_a2'
+    assert ctx.get_screen('base_a2').screen_name == 'base_a2'
     assert ctx.screen_info_map['base_b'].screen_id == 'id_b'
 
 
@@ -652,6 +657,9 @@ def test_merge_clicked_rejects_broken_source(work_dir: WorkDir) -> None:
     ui._existed_yml_update.signal.emit.assert_not_called()
     assert loader.merge_yml_file_path.read_bytes() == before
     assert loader.get_screen('base_a').screen_id == 'id_a'
+    assert not loader.delete_screen('id_a')
+    assert not loader.save()
+    assert loader.merge_yml_file_path.read_bytes() == before
 
 
 def test_delete_uses_loaded_identity_only(work_dir: WorkDir) -> None:
@@ -761,3 +769,23 @@ def test_rename_does_not_replace_another_hardlink(work_dir: WorkDir, plugin: boo
     edit.screen_id = 'z'
     assert not loader.save_screen(edit)
     assert target.samefile(old)
+
+
+def test_replaced_file_cannot_be_deleted_or_edited(work_dir: WorkDir) -> None:
+    loader, directory = _make_base_pair_ctx(work_dir)
+    path = directory / 'id_a.yml'
+    _dump(path, _screen('different', 'replacement'))
+    before = path.read_bytes()
+    assert not loader.delete_screen('id_a')
+    assert not loader.save_screen(loader.get_screen('base_a', copy=True))
+    assert path.read_bytes() == before
+
+
+def test_case_only_rename_survives_disk_reload(work_dir: WorkDir) -> None:
+    loader, directory = _make_base_pair_ctx(work_dir)
+    edit = loader.get_screen('base_a', copy=True)
+    edit.screen_id = 'ID_A'
+    assert loader.save_screen(edit)
+    assert sorted(p.name for p in directory.glob('*.yml')) == ['ID_A.yml', '_od_merged.yml', 'id_b.yml']
+    assert loader.reload(from_separated_files=True)
+    assert loader.get_screen('base_a').screen_id == 'ID_A'
