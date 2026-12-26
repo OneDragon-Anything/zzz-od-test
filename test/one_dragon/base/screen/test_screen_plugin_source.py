@@ -124,6 +124,8 @@ def test_conflicts_and_bad_plugin_yaml_are_skipped(work_dir: WorkDir) -> None:
         'bad_area', 'bad_area_screen',
         area_list=[{'area_name': 'broken'}],
     ))
+    (plugin_dir / 'bad_date.yml').write_text('screen_id: !!timestamp xxx', encoding='utf-8')
+    (plugin_dir / 'bad_int.yml').write_text('screen_id: !!int ""', encoding='utf-8')
     _dump(plugin_dir / 'bad_name.yml', {'screen_id': 'bad', 'screen_name': ['bad']})
     _dump(plugin_dir / 'bad_id.yml', {'screen_id': {}, 'screen_name': 'broken'})
     _dump(plugin_dir / 'empty.yml', {'screen_id': 'empty', 'screen_name': ' '})
@@ -459,7 +461,7 @@ def test_plugin_screen_write_oserror_keeps_old_state(work_dir: WorkDir, monkeypa
     assert ctx.save_screen(edited) is False
     assert (dir_a / 'plugin_a.yml').read_text(encoding='utf-8') == before
     assert ctx.screen_info_map['plugin_a'].screen_name == 'plugin_a'
-    assert list(dir_a.glob('.*.tmp')) == []
+    assert list(dir_a.glob('*.tmp')) == []
 
 
 def test_delete_screen_failure_keeps_memory(work_dir: WorkDir) -> None:
