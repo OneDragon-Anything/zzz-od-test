@@ -3,7 +3,7 @@
 切人按钮禁用时图标灰暗，可用时图标为灰白或支援黄；按图标区亮像素占比判定。
 验证灰暗图标写入该状态、亮图标清除该状态。
 """
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import numpy as np
 
@@ -33,8 +33,7 @@ def _make_screen(icon_value: int) -> np.ndarray:
 def test_switch_cooldown_state_recorded_when_icon_dark() -> None:
     """图标灰暗（禁用）→ 写入 角色切换-冷却中。"""
     abc = _make_auto_battle_context()
-    with patch('zzz_od.auto_battle.auto_battle_context.debug_utils.save_debug_image'):
-        abc._check_switch_cooldown(_make_screen(50), 100.0)
+    abc._check_switch_cooldown(_make_screen(50), 100.0)
 
     recorder = abc.state_record_service.get_state_recorder(
         BattleStateEnum.STATUS_SWITCH_COOLDOWN.value)
@@ -45,9 +44,8 @@ def test_switch_cooldown_state_recorded_when_icon_dark() -> None:
 def test_switch_cooldown_state_cleared_when_icon_bright() -> None:
     """图标变亮（可切人）→ 清除 角色切换-冷却中。"""
     abc = _make_auto_battle_context()
-    with patch('zzz_od.auto_battle.auto_battle_context.debug_utils.save_debug_image'):
-        abc._check_switch_cooldown(_make_screen(50), 100.0)
-        abc._check_switch_cooldown(_make_screen(200), 200.0)
+    abc._check_switch_cooldown(_make_screen(50), 100.0)
+    abc._check_switch_cooldown(_make_screen(200), 200.0)
 
     recorder = abc.state_record_service.get_state_recorder(
         BattleStateEnum.STATUS_SWITCH_COOLDOWN.value)
