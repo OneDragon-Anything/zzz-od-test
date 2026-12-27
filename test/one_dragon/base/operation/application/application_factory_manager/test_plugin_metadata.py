@@ -123,3 +123,19 @@ def test_cover_path_outside_plugin_dir_is_ignored(tmp_path: Path) -> None:
 
     assert info.version == "1.0.0"
     assert info.cover_path is None
+
+
+def test_plugin_screen_directories(tmp_path: Path) -> None:
+    """没有声明时使用默认目录，空串关闭画面，越界声明只影响该插件。"""
+    plugins = tmp_path / "plugins"
+    _write_plugin(plugins, "default_screens")
+    _write_plugin(plugins, "custom_screens", extra_const='SCREEN_INFO_DIR = "views"')
+    _write_plugin(plugins, "no_screens", extra_const='SCREEN_INFO_DIR = ""')
+    _write_plugin(plugins, "bad_screens", extra_const='SCREEN_INFO_DIR = "../other"')
+
+    manager = _discover(plugins)
+    assert _info(manager, "default_screens").screen_info_dir == "screen_info"
+    assert _info(manager, "custom_screens").screen_info_dir == "views"
+    assert _info(manager, "no_screens").screen_info_dir == ""
+    assert manager.get_plugin_info("bad_screens") is None
+    assert len(manager.scan_failures) == 1
