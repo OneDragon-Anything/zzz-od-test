@@ -172,3 +172,16 @@ def test_check_all_run_records_propagates_creation_error() -> None:
 
     with pytest.raises(RuntimeError, match='record broken'):
         rc.check_and_update_all_run_record(instance_idx=1)
+
+
+def test_start_running_init_exception_is_treated_as_start_failure() -> None:
+    """运行前初始化抛异常时按启动失败处理：异常不外抛，运行状态保持停止，不派发 START。"""
+    ctx = MagicMock()
+    ctx.controller.init_before_context_run.side_effect = OSError('ViGEmClient.dll')
+    rc = ApplicationRunContext(ctx)
+    rc.event_bus.dispatch_event = MagicMock()
+
+    assert rc.start_running() is False
+
+    assert rc.is_context_stop
+    rc.event_bus.dispatch_event.assert_not_called()
