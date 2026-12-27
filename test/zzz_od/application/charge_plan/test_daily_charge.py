@@ -32,7 +32,10 @@ from zzz_od.application.charge_plan.daily_charge import (
 )
 from zzz_od.operation.back_to_normal_world import BackToNormalWorld
 from zzz_od.operation.compendium.area_patrol import AreaPatrol
+from zzz_od.operation.compendium.combat_simulation import CombatSimulation
+from zzz_od.operation.compendium.notorious_hunt import NotoriousHunt
 from zzz_od.operation.compendium.tp_by_compendium import TransportByCompendium
+from zzz_od.operation.deploy import Deploy
 from zzz_od.operation.restore_charge import RestoreCharge
 
 
@@ -136,6 +139,11 @@ def test_short_stock_is_not_exact_and_source_must_match() -> None:
     quote = DailyCharge.plan((0, 20, 1), 60)
     assert quote is not None
     assert quote.quick_use({'快捷使用', '以太电池×1', '兑换数量'}, 1, 1)
+    for description in ('使用后获得60点电量', '使用后恢复60电量'):
+        labels = {'快捷使用', '以太电池×1', '兑换数量', description}
+        assert quote.quick_use(labels, 1, 1)
+        assert not quote.quick_use(labels | {'60'}, 1, 1)
+        assert not quote.quick_use(labels | {'是否消耗50兑换'}, 1, 1)
     for item in ['储蓄电量×1', '菲林×1', '以太电池×10', '以太电池']:
         assert not quote.quick_use({'快捷使用', item, '兑换数量'}, 1, 1)
     assert not quote.quick_use({'快捷使用', '以太电池×1', '兑换数量'}, 1, 2)
@@ -147,6 +155,67 @@ def test_actual_backup_quick_use_screenshot(test_context: TestContext) -> None:
     quote = DailyCharge.plan((43, 2400, 6), 60)
     assert quote is not None and quote.quick_use(labels, 2400, 17)
     assert not quote.quick_use(labels, 2400, 18)
+    for extra in ('是否消耗50兑换', '额外消耗50', '50', '补差', '追加支出'):
+        assert not quote.quick_use(labels | {extra}, 2400, 17)
+
+
+@pytest.mark.parametrize('warning', [
+    '消耗50', '消耗 ５０', '是否消耗50兑换', '额外消耗50', '扣除50', '还需50', '加价50', '50兑换',
+    '额外消耗', '是否消耗', '追加支出', '50', '５０', '1 3', '50.00', '消耗储蓄电量，可获得等额数量的电量。另需50',
+])
+def test_no_currency_name_still_requires_an_unambiguous_free_offer(warning: str) -> None:
+    quote = DailyCharge.plan((7, 53, 1), 20)
+    labels = {'快捷使用', '兑换数量', '储蓄电量×53', '确认', '消耗储蓄电量，可获得等额数量的电量。'}
+    assert quote is not None and quote.quick_use(labels, 53, 13)
+    assert not quote.quick_use(labels | {warning}, 53, 13)
+
+
+@pytest.mark.parametrize('warning', ['消耗50', '50', '1', '17', '240', '是否消耗50兑换', '追加支出'])
+def test_extra_label_in_the_last_frame_stops_confirmation(
+    daily_app: ChargePlanApp, monkeypatch: pytest.MonkeyPatch, warning: str,
+) -> None:
+    ctx = daily_app.ctx
+    record = daily_app.run_record
+    record.daily_charge = DailyCharge.plan((43, 2400, 6), 60)
+    op = RestoreCharge(ctx)
+    op.last_screenshot = ctx.load_screen('恢复电量', '快捷使用')
+    latest = op.last_screenshot.copy()
+    read = ctx.ocr.run_ocr
+
+    def injected(screen):
+        labels = read(screen)
+        if screen is latest:
+            labels = dict(labels)
+            labels.update(_ocr((warning, 945, 724, 48)))
+        return labels
+
+    monkeypatch.setattr(ctx.ocr, 'run_ocr', injected)
+    monkeypatch.setattr(ctx.controller, 'screenshot', lambda **kw: (0, latest))
+    assert op.confirm_restore_charge().is_fail
+    assert not ctx.controller.recorded_clicks and not record.get('daily_restore')
+
+
+@pytest.mark.parametrize('warning', ['是否消耗50兑换', '额外消耗50', '50'])
+def test_source_rechecked_before_first_confirmation(
+    daily_app: ChargePlanApp, monkeypatch: pytest.MonkeyPatch, warning: str,
+) -> None:
+    ctx = daily_app.ctx
+    daily_app.run_record.daily_charge = DailyCharge.plan((43, 2400, 6), 60)
+    op = RestoreCharge(ctx)
+    op.last_screenshot = ctx.load_screen('恢复电量', '主弹窗')
+    latest = op.last_screenshot.copy()
+    read = ctx.ocr.run_ocr
+
+    def injected(screen):
+        labels = read(screen)
+        if screen is latest:
+            labels = {**labels, **_ocr((warning, 945, 724, 48))}
+        return labels
+
+    monkeypatch.setattr(ctx.ocr, 'run_ocr', injected)
+    monkeypatch.setattr(ctx.controller, 'screenshot', lambda **kw: (0, latest))
+    assert op.confirm_charge_source().is_fail
+    assert not ctx.controller.recorded_clicks and not daily_app.run_record.get('daily_restore')
 
 
 def test_opt_in_round_trips_per_instance(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -245,7 +314,7 @@ def test_one_battle_and_preserve_user_plan(daily_app: ChargePlanApp) -> None:
     app.run_record.daily_left = 40
     app._last_resources = (0, 0, 1)
     assert app._prepare_daily_plan()
-    assert app._daily_plan.card_num == '2' and app._daily_plan.plan_times == 1
+    assert app._daily_plan.card_num == '1' and app._daily_plan.plan_times == 1
     assert app.current_plan.card_num == '5' and app.current_plan.plan_times == 3
     assert app._daily_charge.source == '以太电池'
     battle = MagicMock()
@@ -307,6 +376,86 @@ def test_pending_survives_restart_and_wrong_instance(daily_app: ChargePlanApp) -
     record.daily_dt = '20000101'
     assert not record.begin_daily_restore(idx)
     assert not record.verify_daily_restore((60, 0, 0))
+
+
+@pytest.mark.parametrize('source', ['simulation', 'hunt'])
+@pytest.mark.parametrize('result', ['sent', 'not-found', 'cancel', 'lost'])
+def test_daily_deploy_survives_restart(
+    daily_app: ChargePlanApp, monkeypatch: pytest.MonkeyPatch, source: str, result: str,
+) -> None:
+    """同日未结算的出战不能先补电。未识别到按钮或明确拒绝点击时可以重试。"""
+    app, run = daily_app, daily_app.ctx.run_context
+    idx = app.ctx.current_instance_idx
+    if source == 'hunt':
+        app.current_plan.category_name = '恶名狩猎'
+    else:
+        app.current_plan.card_num = '1'
+    cost = 60 if source == 'hunt' else 20
+    app._last_resources = (cost, 0, 1)
+    assert app._prepare_daily_plan() and app._daily_cost == cost
+    monkeypatch.setattr(run, 'current_app_id', 'charge_plan')
+    monkeypatch.setattr(run, 'current_instance_idx', idx)
+    op = (NotoriousHunt(app.ctx, app._daily_plan, use_charge_power=True) if source == 'hunt'
+          else Deploy(app.ctx))
+    button = op.click_start if source == 'hunt' else op.deploy
+    op.last_screenshot = np.zeros((1080, 1920, 3), dtype=np.uint8)
+    monkeypatch.setattr(app.ctx.controller, 'screenshot', lambda **kw: (0, op.last_screenshot.copy()))
+    monkeypatch.setattr(app.ctx.ocr, 'run_ocr', lambda image: _ocr(('出战', 1690, 1010, 78)))
+    shown = app.round_retry() if result == 'not-found' else app.round_success()
+    monkeypatch.setattr(op, 'round_by_find_area', lambda *a, **kw: shown)
+    calls = []
+
+    def click(*args, **kwargs):
+        calls.append(1)
+        if result == 'cancel':
+            return app.round_retry()
+        if result == 'lost':
+            raise TimeoutError('点击后中断')
+        op.node_clicked = True
+        return app.round_success()
+
+    monkeypatch.setattr(op, 'round_by_find_and_click_area', click)
+    battle = MagicMock(plan=app._daily_plan)
+
+    def interrupted() -> OperationResult:
+        button()
+        if result == 'sent':
+            button()  # 出战动画中按钮尚未消失
+        return OperationResult(False)
+
+    battle.execute.side_effect = interrupted
+    with fast_sleep(app):
+        if result == 'lost':
+            with pytest.raises(TimeoutError):
+                app._run_challenge(battle)
+        else:
+            app._run_challenge(battle)
+    assert len(calls) == (0 if result == 'not-found' else 1)
+    record = app.run_record
+    record.reset_record()
+    # 重新从磁盘加载，丢弃进程内的控制器和进度缓存。
+    monkeypatch.setattr(ChargePlanRunRecord, '_get_yaml_file_paths',
+                        lambda self: (record.file_path, record.file_path, None))
+    restarted = ChargePlanRunRecord(idx, record.game_refresh_hour_offset)
+    restarted.daily_dt, restarted.daily_left = record.daily_dt, 60
+    app.run_record, app._last_fought_left = restarted, None
+    app._last_resources = (0, 0, 1)
+    sent = result in ('sent', 'lost')
+    assert app._prepare_daily_plan() is not sent
+    if sent:
+        assert not restarted.can_plan_daily_charge(idx)
+        app._last_resources = (cost, 0, 1)
+        assert not app._prepare_daily_plan()
+        restarted.daily_left = 60 - cost + 1
+        assert not app._prepare_daily_plan()
+        if cost < 60:
+            restarted.daily_left = 60 - cost
+            app._last_resources = (0, 0, 1)
+            assert app._prepare_daily_plan() and app._daily_charge is not None
+        restarted.daily_left = 60
+        restarted.daily_dt = '20010102'
+        monkeypatch.setattr(restarted, 'get_current_dt', lambda: '20010102')
+        assert app._prepare_daily_plan()
 
 
 @pytest.mark.parametrize('change', ['fee', 'identity', 'inventory', 'count', 'activity', 'date', 'bad-card', 'done'])
@@ -376,13 +525,32 @@ def test_old_modes_do_not_spend_the_last_item(daily_app: ChargePlanApp) -> None:
         assert not op._should_confirm_restore(1, 2)
 
 
+def test_ordinary_deployment_and_free_hunt_keep_existing_controls(
+    daily_app: ChargePlanApp, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, run = daily_app, daily_app.ctx.run_context
+    monkeypatch.setattr(run, 'current_app_id', 'charge_plan')
+    monkeypatch.setattr(run, 'current_instance_idx', app.ctx.current_instance_idx)
+    for mode in RestoreChargeEnum:
+        app.config.update('restore_charge', mode.value.value, save=False)
+        free = mode == RestoreChargeEnum.DAILY
+        op = NotoriousHunt(app.ctx, app.current_plan, use_charge_power=False) if free else Deploy(app.ctx)
+        press = MagicMock(return_value=op.round_success())
+        monkeypatch.setattr(op, 'round_by_find_and_click_area', press)
+        assert (op.click_start() if free else op.deploy()).is_success
+        press.assert_called_once()
+        assert 'daily_deploy' not in app.run_record.data
+
+
 @pytest.mark.parametrize(('charge', 'reserve', 'cards', 'source'), [
     (20, 0, '1', None),
     (40, 0, '2', None),
     (59, 124, '2', None),
     (0, 20, '1', '储蓄电量'),
-    (0, 60, '3', '储蓄电量'),
-    (0, 19, '3', '以太电池'),
+    (0, 60, '1', '储蓄电量'),
+    (7, 53, '1', '储蓄电量'),
+    (7, 23, '1', '储蓄电量'),
+    (0, 19, '1', '以太电池'),
 ])
 def test_affordable_cards_first(
     daily_app: ChargePlanApp, charge: int, reserve: int, cards: str, source: str | None,
@@ -394,6 +562,8 @@ def test_affordable_cards_first(
     assert daily_app._daily_plan.card_num == cards
     budget = daily_app._daily_charge
     assert (budget.source if budget is not None else None) == source
+    if budget is not None:
+        assert budget.quantity == (20 - charge if source == '储蓄电量' else 1)
 
 
 def test_uncertain_restore_does_not_block_natural_charge(daily_app: ChargePlanApp) -> None:
@@ -425,6 +595,7 @@ def test_only_one_cell_when_confirmed(daily_app: ChargePlanApp, monkeypatch: pyt
     record.daily_charge = DailyCharge.plan((0, 0, 1), 60)
     op = RestoreCharge(ctx)
     op.last_screenshot = np.zeros((1080, 1920, 3), dtype=np.uint8)
+    monkeypatch.setattr(ctx.controller, 'screenshot', lambda **kw: (0, op.last_screenshot.copy()))
     selected = _ocr(
         ('恢复电量', 900, 355, 120), ('使用后获得60点电量', 860, 406, 200),
         ('以太电池', 920, 608, 80), ('1', 955, 580, 10), ('菲林', 1080, 608, 40),
@@ -455,6 +626,10 @@ def test_only_one_cell_when_confirmed(daily_app: ChargePlanApp, monkeypatch: pyt
         assert not op.confirm_restore_charge().is_success
         enter_running_state(ctx)
         assert 'daily_restore' not in record.data
+        with monkeypatch.context() as cancelled:
+            cancelled.setattr(ctx.controller, 'click', lambda *a, **kw: False)
+            assert op.confirm_restore_charge().is_fail
+            assert record.can_plan_daily_charge(ctx.current_instance_idx)
         assert op.confirm_restore_charge().is_success
         assert not op.confirm_restore_charge().is_success
         assert not op.confirm_after_restore().is_success
@@ -540,7 +715,7 @@ def test_other_operations_cannot_borrow_budget(daily_app: ChargePlanApp, categor
 
 @pytest.mark.parametrize('warning', [
     '支付', '支付 50', '确认进行支付', '补购', '消耗现金', '消耗菲林', '付 费', '购买', '合成数量', '道具处理',
-    '付', '价格', '¥100',
+    '付', '价格', '¥100', '是否消耗50兑换', '消耗50', '额外消耗50', '50',
 ])
 def test_paid_overlay_never_confirms(
     daily_app: ChargePlanApp, monkeypatch: pytest.MonkeyPatch, warning: str,
@@ -561,6 +736,136 @@ def test_paid_overlay_never_confirms(
     assert op.confirm_after_restore().is_fail
     assert not ctx.controller.recorded_clicks
     assert 'daily_restore' not in daily_app.run_record.data
+
+
+@pytest.mark.parametrize('kind', ['restore', 'deploy'])
+@pytest.mark.parametrize('age', ['20000101', '20000107'])
+def test_previous_day_still_needs_a_receipt(
+    daily_app: ChargePlanApp, monkeypatch: pytest.MonkeyPatch, kind: str, age: str,
+) -> None:
+    app, record = daily_app, daily_app.run_record
+    idx = app.ctx.current_instance_idx
+    # 重启后换日，7 点电量与 23 点储蓄不能成为重复确认的依据。
+    record.update('daily_' + kind, {'dt': age, 'left': 20, 'max_left': 0, 'expected': [7, 10, 1]})
+    monkeypatch.setattr(ChargePlanRunRecord, '_get_yaml_file_paths',
+                        lambda self: (record.file_path, record.file_path, None))
+    restarted = ChargePlanRunRecord(idx, record.game_refresh_hour_offset)
+    restarted.daily_dt, restarted.daily_left = restarted.get_current_dt(), 60
+    app.run_record = restarted
+    app._last_resources = (7, 23, 1)
+    assert restarted.verify_daily_restore(app._last_resources) is (kind != 'restore')
+    assert not app._prepare_daily_plan() and app._daily_charge is None
+    app._last_resources = (20, 23, 1)
+    assert app._prepare_daily_plan() and app._daily_charge is None
+    # 单独的余额变化不能代替库存。核实原订单后才可补充新一场。
+    app._last_resources = (8, 10, 1)
+    assert restarted.verify_daily_restore(app._last_resources)
+    assert app._prepare_daily_plan() and app._daily_charge.source == '以太电池'
+
+
+@pytest.mark.parametrize('issue', ['button', 'price', 'crystal', 'inventory', 'quantity', 'pause', 'stop', 'day'])
+def test_no_confirmation_if_offer_changes_after_saving(
+    daily_app: ChargePlanApp, monkeypatch: pytest.MonkeyPatch, issue: str,
+) -> None:
+    ctx, record = daily_app.ctx, daily_app.run_record
+    record.daily_charge = DailyCharge.plan((0, 0, 1), 20)
+    op = RestoreCharge(ctx)
+    op.last_screenshot = np.zeros((1080, 1920, 3), dtype=np.uint8)
+    ocr = _ocr(('快捷使用', 596, 309, 120), ('以太电池×1', 790, 435, 180),
+               ('兑换数量', 790, 610, 88), ('确认', 931, 737, 59))
+    monkeypatch.setattr(ctx.controller, 'screenshot', lambda **kw: (0, op.last_screenshot.copy()))
+    monkeypatch.setattr(ctx.ocr, 'run_ocr', lambda image: ocr)
+    monkeypatch.setattr(ctx.ocr, 'run_ocr_single_line', lambda image: '1')
+    save = record.begin_daily_restore
+
+    def changed(idx: int) -> bool:
+        assert save(idx)
+        if issue == 'button':
+            ocr['确认'][0].x += 40
+        elif issue in ('price', 'crystal'):
+            ocr.update(_ocr(('支付' if issue == 'price' else '消耗晶体', 500, 500, 40)))
+        elif issue == 'inventory':
+            ocr['以太电池×5'] = ocr.pop('以太电池×1')
+        elif issue == 'quantity':
+            monkeypatch.setattr(ctx.ocr, 'run_ocr_single_line', lambda image: '2')
+        elif issue == 'pause':
+            op.pause_start_time += 1
+        elif issue == 'stop':
+            monkeypatch.setattr(ctx.run_context, '_run_state', type(ctx.run_context._run_state).STOP)
+        else:
+            monkeypatch.setattr(record, 'get_current_dt', lambda: '20991231')
+        return True
+
+    monkeypatch.setattr(record, 'begin_daily_restore', changed)
+    assert op.confirm_restore_charge().is_fail
+    assert not ctx.controller.recorded_clicks and not record.get('daily_restore', {})
+
+
+@pytest.mark.parametrize('change', ['none', 'wrong', 'slot', 'gap', 'cost', 'balance', 'payment', 'overlay', 'stale'])
+def test_daily_simulation_requires_the_selected_card_and_price(
+    daily_app: ChargePlanApp, monkeypatch: pytest.MonkeyPatch, change: str,
+) -> None:
+    app = daily_app
+    app._last_resources = (7, 53, 1)
+    assert app._prepare_daily_plan() and app._daily_charge.quantity == 13
+    op = CombatSimulation(app.ctx, app._daily_plan)
+    op.config = app.config
+    assert op.restore_charge().is_fail
+    image = np.zeros((720, 1280, 3), dtype=np.uint8)
+    if change != 'overlay':
+        cv2.rectangle(image, (87, 484), (292, 584), (255, 230, 8), 3)
+    op.last_screenshot = cv2.resize(image, (1920, 1080))
+
+    def labels(frame):
+        h, w = frame.shape[:2]
+        if (h, w) == (1080, 1920):
+            return _ocr(('购买', 50, 50, 100)) if change == 'payment' else {}
+        if h == 36:
+            return _ocr(('其他' if change == 'wrong' else op.plan.mission_name, 10, 5, 85))
+        if h == 76:
+            return _ocr(('RANDOM', 62, 31, 80), ('RANDOM', 300, 31, 80)) if change == 'slot' else _ocr(
+                ('RANDOM', 300 if change == 'gap' else 62, 31, 80),
+            )
+        if h == 30:
+            return _ocr(('下一步', 21, 2, 54))
+        assert (h, w) == (100, 308)
+        return _ocr(({'balance': '08/20', 'cost': '07/40'}.get(change, '07/20'), 90, 20, 100))
+
+    monkeypatch.setattr(app.ctx.ocr, 'run_ocr', labels)
+    monkeypatch.setattr(op, 'round_by_find_area', lambda *args: op.round_retry())
+    click = MagicMock(return_value=op.round_success())
+    monkeypatch.setattr(op, 'round_by_find_and_click_area', click)
+    monkeypatch.setattr(app.ctx.controller, 'mouse_move', lambda *a: None, raising=False)
+
+    def inspect() -> OperationResult:
+        assert op.restore_charge().is_fail
+        with fast_sleep(op):
+            result = op.click_next()
+        if change in ('none', 'stale'):
+            assert not result.is_fail and click.call_count == 1
+            assert op._daily_offer is app._daily_charge
+            if change == 'stale':
+                app.run_record.daily_charge = None
+                assert op.restore_charge().is_fail
+        else:
+            assert result.is_fail
+            click.assert_not_called()
+            assert op.restore_charge().is_fail
+        return OperationResult(False)
+
+    monkeypatch.setattr(op, 'execute', inspect)
+    app._run_challenge(op)
+    assert not app.ctx.controller.recorded_clicks
+
+
+@pytest.mark.parametrize('pending', ['待领取', '点击领取', '领取', '可领'])
+def test_check_unclaimed_activity_first(pending: str) -> None:
+    labels = _ocr(
+        ('今日最大活跃度', 430, 260, 180), ('400', 505, 300, 60),
+        ('今日消耗60点电量', 837, 480, 220), ('进度：0/60', 848, 432, 125), (pending, 670, 600, 125),
+    )
+    assert daily_charge_left(labels, activity=300) is None
+    assert daily_charge_left(labels, activity=400) == 0
 
 
 @pytest.mark.parametrize('other_mode', [RestoreChargeEnum.BOTH, RestoreChargeEnum.NONE])
