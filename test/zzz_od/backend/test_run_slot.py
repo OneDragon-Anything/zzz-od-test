@@ -343,3 +343,38 @@ def test_context_stop_delegates(slot, mock_ctx):
     backend = ZzzBackendContext(mock_ctx)
     backend.run_slot = slot
     assert backend.stop() == RunStopResult(stopped=False, source=None)
+
+
+@pytest.mark.parametrize('app_path', [True, False])
+def test_same_account_client_refresh_precedes_device_start(slot, mock_ctx, app_path):
+    """服务收到任务后重读同一账号的客户端设置，并把启动失败原因传给调用端。"""
+    from zzz_od.backend.backend_context import ZzzBackendContext
+
+    backend = ZzzBackendContext(mock_ctx)
+    backend.run_slot = slot
+    mock_ctx.one_dragon_config.current_active_instance.idx = mock_ctx.current_instance_idx
+    calls = []
+    mock_ctx.reload_instance_config.side_effect = lambda: calls.append('reload')
+    mock_ctx.on_switch_instance.side_effect = lambda: calls.append('bind')
+    message = '云客户端仅支持当前已登录账号'
+
+    def reject(*args, **kwargs):
+        calls.append('start')
+        mock_ctx.controller.run_start_error = message
+        if app_path:
+            return ApplicationRunResult(
+                finish_reason=RunFinishReason.NOT_STARTED, app_id='one_dragon',
+                instance_idx=0, group_id='default',
+            )
+        return False
+
+    if app_path:
+        mock_ctx.run_context.run_application.side_effect = reject
+        accepted, future = backend.run_one_dragon('http')
+    else:
+        mock_ctx.run_context.start_running.side_effect = reject
+        accepted, future = backend.start_run('mcp', _make_op())
+
+    assert accepted and future.result(timeout=5).status == message
+    assert slot.terminal_state == RunState.FAILED and slot.last_status == message
+    assert calls == ['reload', 'bind', 'start']

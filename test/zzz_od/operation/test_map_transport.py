@@ -9,8 +9,15 @@ fixture(`screens/地图/`):选传送点 / 传送确认弹窗(2026-07-15 实拍,�
 未覆盖:
 - ``choose_area``:选区域(OCR 找区域名 + drag 地图翻页),需默认态 fixture + drag 逻辑复杂。
 """
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
 from test.conftest import TestContext
 
+from one_dragon.base.geometry.point import Point
+from one_dragon.base.screen.screen_loader import ScreenContext
+from zzz_od.cloud.screens import CloudScreenContext
 from zzz_od.operation.map_transport import MapTransport
 
 
@@ -40,3 +47,38 @@ class TestMapTransport:
         op = self._make_op(test_context, '传送确认弹窗')
         result = op.click_tp()
         assert result.is_success, '应点 地图/确认 area'
+
+
+def test_cloud_map_click_calibration_preserves_original_screen():
+    loader = ScreenContext()
+    loader.reload()
+    original = loader.get_area('地图', '主区域名称')
+    original_data = original.to_dict()
+    mark = Point(1842, 606)
+    assert original.matched_click_point(mark) is mark
+
+    cloud_loader = CloudScreenContext()
+    cloud_loader.reload()
+    calibrated = cloud_loader.get_area('地图', '主区域名称')
+    assert calibrated.to_dict() == original_data
+    for mark, expected in [
+        (Point(5, 92), (320, 230)),
+        (Point(1431, 516), (1600, 510)),
+        (Point(1842, 606), (1600, 510)),
+        (Point(1820, 881), (1600, 790)),
+    ]:
+        assert calibrated.matched_click_point(mark).tuple() == expected
+
+
+@pytest.mark.parametrize('click_result', [False, None, True])
+def test_map_search_advances_only_after_click(test_context, monkeypatch, click_result):
+    op = MapTransport(test_context, '澄辉坪', '随便观')
+    mark = Point(1431, 516)
+    monkeypatch.setattr(test_context.ocr_service, 'get_ocr_result_list',
+                        Mock(return_value=[SimpleNamespace(data='澄辉坪', center=mark)]))
+    click = Mock(return_value=click_result)
+    monkeypatch.setattr(test_context.controller, 'click', click)
+    result = op.choose_area()
+    click.assert_called_once_with(mark)
+    assert result.is_success is (click_result is not False)
+    assert op._area_search_started is (click_result is False)

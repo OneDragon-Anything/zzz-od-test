@@ -84,3 +84,26 @@ def test_normal_attack_ready_state_cleared_when_button_missing() -> None:
         BattleStateEnum.STATUS_NORMAL_ATTACK_READY.value)
     assert recorder is not None
     assert recorder.last_record_time == 0  # False@200 is_clear 清成 0
+
+
+def test_cloud_capture_loss_preserves_battle_state_and_skips_detection(monkeypatch):
+    from zzz_od.auto_battle import auto_battle_context
+
+    abc = _make_auto_battle_context()
+    abc.ctx.controller.retry_on_missing_frame = True
+    abc.last_check_in_battle = True
+    detect = MagicMock(side_effect=AssertionError('空帧已被送入战斗识别'))
+    monkeypatch.setattr(abc, 'is_normal_attack_btn_available', detect)
+    cpu_submit = MagicMock()
+    gpu_submit = MagicMock()
+    monkeypatch.setattr(auto_battle_context._battle_state_check_executor, 'submit', cpu_submit)
+    monkeypatch.setattr(auto_battle_context.gpu_executor, 'submit', gpu_submit)
+    update = MagicMock()
+    monkeypatch.setattr(abc.state_record_service, 'update_state', update)
+
+    assert abc.check_battle_state(None, screenshot_time=100.0) is False
+    assert abc.last_check_in_battle is True
+    detect.assert_not_called()
+    cpu_submit.assert_not_called()
+    gpu_submit.assert_not_called()
+    update.assert_not_called()
