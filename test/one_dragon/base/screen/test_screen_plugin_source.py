@@ -1,7 +1,7 @@
 """插件刷新、画面冲突及编辑隔离的回归测试。"""
 
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 import yaml
@@ -9,6 +9,7 @@ import yaml
 from one_dragon.base.operation.one_dragon_context import OneDragonContext
 from one_dragon.base.screen.screen_info import ScreenInfo
 from one_dragon.base.screen.screen_loader import ScreenContext
+from one_dragon.utils.log_utils import log
 from one_dragon_qt.view.devtools.devtools_screen_manage_interface import (
     DevtoolsScreenManageInterface,
 )
@@ -74,26 +75,64 @@ def test_plugin_conflicts_and_bad_yaml_are_isolated(loader: ScreenContext, tmp_p
     ]
 
 
-def test_bad_base_cannot_overwrite_files(loader: ScreenContext) -> None:
-    """重载失败时保留可读画面，修复分档后可正常更新。"""
+def test_same_plugin_directory_loaded_once(
+    loader: ScreenContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """手工相对路径和注册表绝对路径指向同一目录时，以注册表为准。"""
+    monkeypatch.chdir(tmp_path)
+    with patch.object(log, 'warning') as warning:
+        assert loader.load_extra_screen_dir('plugin', 'manual')
+    warning.assert_not_called()
+    assert loader.get_screen('菜单').app_id == 'demo'
+
+
+def test_bad_base_cannot_overwrite_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """首次加载失败时，刷新插件也不能让空表覆盖缓存。"""
+    monkeypatch.setattr(ScreenContext, 'yml_file_dir', property(lambda _: tmp_path))
+    loader = ScreenContext()
+    loader.merge_yml_file_path.write_bytes(b'- [')
+    assert not loader.reload()
+    assert loader.reload_extra_screens()
+    assert not loader.save()
+    assert not loader.save_screen(ScreenInfo({'screen_id': 'new', 'screen_name': '新建'}))
+    assert not loader.get_yml_file_path('new').exists()
+    assert loader.merge_yml_file_path.read_bytes() == b'- ['
+
+
+def test_failed_refresh_keeps_loaded_screens_editable(loader: ScreenContext) -> None:
+    """分档更新报错后，仍能编辑并保存上次加载的画面。"""
     assert loader.save()
     before = loader.merge_yml_file_path.read_bytes()
-    broken = loader.yml_file_dir / 'bad.yml'
-    broken.write_text('- [', encoding='utf-8')
+    (loader.yml_file_dir / 'bad.yml').write_bytes(b'- [')
     ui = MagicMock()
     ui.ctx.screen_loader = loader
     DevtoolsScreenManageInterface._on_merge_clicked(ui)
     ui.show_info_bar.assert_called_once()
-    assert loader.get_screen('首页').screen_id == 'home'
-    assert loader.reload_extra_screens()
-    assert not loader.delete_screen('home')
-    assert not loader.save()
-    assert not loader.save_screen(ScreenInfo({'screen_id': 'new', 'screen_name': '新建'}))
-    assert loader.get_yml_file_path('home').exists()
     assert loader.merge_yml_file_path.read_bytes() == before
-    broken.unlink()
-    assert loader.reload(from_separated_files=True)
+    draft = loader.get_screen('首页', copy=True)
+    draft.screen_name = '新首页'
+    assert loader.save_screen(draft)
+    assert loader.reload()
+    assert loader.get_screen('新首页').screen_id == 'home'
+
+
+def test_rename_can_retry_after_unlock(loader: ScreenContext) -> None:
+    """Windows 占用旧分档时改名失败，关闭文件后可直接重试同一份草稿。"""
     assert loader.save()
+    before = loader.merge_yml_file_path.read_bytes()
+    draft = loader.get_screen('首页', copy=True)
+    draft.screen_id = 'updated'
+    old = loader.get_yml_file_path('home')
+    with old.open('rb'):
+        assert not loader.save_screen(draft)
+    assert loader.get_screen('首页').screen_id == 'home'
+    assert old.exists() and not loader.get_yml_file_path('updated').exists()
+    assert loader.merge_yml_file_path.read_bytes() == before
+
+    assert loader.save_screen(draft)
+    assert not old.exists() and loader.get_yml_file_path('updated').exists()
+    assert loader.reload()
+    assert loader.get_screen('首页').screen_id == 'updated'
 
 
 def test_rename_keeps_plugin_in_its_own_directory(loader: ScreenContext, tmp_path: Path) -> None:
