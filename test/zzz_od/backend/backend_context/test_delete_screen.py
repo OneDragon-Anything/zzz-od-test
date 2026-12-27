@@ -229,3 +229,22 @@ def test_tool_annotations() -> None:
     assert tools['get_screen_detail'].annotations.read_only_hint is True
     assert tools['delete_screen'].annotations.destructive_hint is True
     assert tools['delete_screen'].annotations.read_only_hint is not True
+
+
+def test_failed_area_changes_do_not_leak_into_next_save(tmp_path: Path) -> None:
+    """不可写的分档不能让区域增删污染查询或下次保存。"""
+    ctx = _real_loader_ctx(tmp_path, make_screen('home', '首页', areas=[_area('保留')]))
+    backend = ZzzBackendContext(ctx)
+    path = ctx.screen_loader.get_yml_file_path('home')
+    path.rename(path.with_suffix('.bak'))
+    path.mkdir()
+    with pytest.raises(ScreenInfoError):
+        backend.upsert_screen_area('首页', '失败', [1, 2, 3, 4])
+    with pytest.raises(ScreenInfoError):
+        backend.delete_screen_area('首页', '保留')
+    assert [a.area_name for a in ctx.screen_loader.get_screen('首页').area_list] == ['保留']
+
+    path.rmdir()
+    path.with_suffix('.bak').rename(path)
+    backend.upsert_screen_area('首页', '成功', [1, 2, 3, 4])
+    assert [a['area_name'] for a in yaml.safe_load(path.read_bytes())['area_list']] == ['保留', '成功']
