@@ -318,6 +318,91 @@ def test_full_activity_stops_before_training(
     assert not app.ctx.controller.recorded_clicks
 
 
+@pytest.mark.parametrize(('left', 'progress', 'after', 'settled'), [
+    (60, 0, 7, False), (40, 0, 7, False), (20, 0, 7, False), (60, 0, 8, False),
+    (60, None, 7, False), (60, 20, None, False), (60, 20, 27, False),
+    (60, 20, 7, True), (60, 20, 8, True), (40, 40, 7, True), (20, 60, 7, True),
+    (60, 40, 7, False), (40, 20, 7, False), (60, 'changed', 7, False),
+    (60, 'other', 7, False), (60, 'uncertain', 7, False),
+    (60, 'claim', 7, False), (60, 'tomorrow', 7, False),
+    (60, 'between', 7, False), (60, 'sensor', 7, False), (60, 'disk', 7, False),
+])
+def test_full_handbook_receipt(
+    daily_app: ChargePlanApp, monkeypatch: pytest.MonkeyPatch,
+    left: int, progress: int | str | None, after: int | None, settled: bool,
+) -> None:
+    """满档结束日常，出战单据另按本场实际进度和余额结算。"""
+    app, record = daily_app, daily_app.run_record
+    idx = app.ctx.current_instance_idx
+    monkeypatch.setattr(ChargePlanRunRecord, 'get_current_dt', lambda self: '20990101')
+    record.daily_dt, record.daily_left = record.get_current_dt(), left
+    monkeypatch.setattr(record, 'daily_cost', 20)
+    monkeypatch.setattr(record, 'daily_resources', (27, 53, 1))
+    assert record.begin_daily_deploy()
+    original = record.get('daily_deploy').copy()
+    monkeypatch.setattr(ChargePlanRunRecord, '_get_yaml_file_paths',
+                        lambda self: (record.file_path, record.file_path, None))
+    if progress == 'tomorrow':
+        monkeypatch.setattr(ChargePlanRunRecord, 'get_current_dt', lambda self: '20990102')
+    app.run_record = reopened = ChargePlanRunRecord(idx, 4)
+    reopened.daily_dt = reopened.get_current_dt()
+    app.last_screenshot = np.zeros((1080, 1920, 3), dtype=np.uint8)
+    monkeypatch.setattr('zzz_od.application.charge_plan.charge_plan_app.activity_points', lambda *_: 400)
+    stock = {} if after is None else _ocr(
+        (f'{after}/240', 110, 25, 120), ('53', 340, 25, 16), ('1', 477, 25, 16),
+    )
+    # 相邻两份单据的电量都在自然恢复 1 点的容差内。
+    replacement = {**original, 'expected': [6, 53, 1]}
+
+    def inventory(*_):
+        if progress in ('sensor', 'disk'):
+            writer = reopened if progress == 'sensor' else ChargePlanRunRecord(idx, 4)
+            writer.update('daily_deploy', replacement)
+        return SimpleNamespace(ocr_result=stock)
+
+    monkeypatch.setattr(app.ctx.cv_service, 'run_pipeline', inventory)
+    labels = _ocr(
+        ('今日最大活跃度', 430, 260, 180), ('400', 505, 300, 60),
+        ('领取' if progress == 'claim' else '活跃度已满', 670, 600, 125),
+        ('今日消耗60点电量', 837, 480, 220),
+    )
+    if progress is not None:
+        done = progress if isinstance(progress, int) else (0 if progress in ('claim', 'changed') else 20)
+        text = f'进度：{done}/60'
+        labels.update(_ocr((text, 1170 if progress == 'other' else 848, 432, 125)))
+        if progress == 'uncertain':
+            labels[text][0].confidence = .5
+    monkeypatch.setattr(app.ctx.ocr, 'run_ocr', lambda *_: labels)
+    with fast_sleep(app):
+        assert app.check_daily_charge().status == '复核耗电日常进度'
+        if progress == 'changed':
+            labels.pop('进度：0/60')
+            labels.update(_ocr(('进度：20/60', 848, 432, 125)))
+        if progress == 'between':
+            ChargePlanRunRecord(idx, 4).update('daily_deploy', replacement)
+        assert app.check_daily_charge().status == '日常无需补电'
+    assert reopened.daily_left == 0 and not app.ctx.controller.recorded_clicks
+    latest = ChargePlanRunRecord(idx, 4)
+    latest.daily_dt, latest.daily_left = latest.get_current_dt(), 60
+    assert latest.get('daily_charge_done_dt') == latest.daily_dt
+    expected = replacement if progress in ('sensor', 'disk', 'between') else original
+    assert latest.get('daily_deploy') == ({**expected, 'settled': True} if settled else expected)
+    assert not latest.can_plan_daily_charge(idx)
+    if progress is None:
+        # 再次启动时，同日已满也允许用补齐的进度核实原单。
+        app.run_record, app._last_daily = latest, None
+        labels.update(_ocr(('进度：20/60', 848, 432, 125)))
+        with fast_sleep(app):
+            assert app.check_daily_charge().status == '复核耗电日常进度'
+            assert app.check_daily_charge().status == '日常无需补电'
+        assert ChargePlanRunRecord(idx, 4).get('daily_deploy') == {**original, 'settled': True}
+        assert not app.ctx.controller.recorded_clicks
+    monkeypatch.setattr(ChargePlanRunRecord, 'get_current_dt', lambda self: '20990103')
+    latest.daily_dt = latest.get_current_dt()
+    latest.daily_left = 60
+    assert latest.can_plan_daily_charge(idx) is (settled or progress is None)
+
+
 def test_one_battle_and_preserve_user_plan(daily_app: ChargePlanApp) -> None:
     app = daily_app
     app.run_record.daily_left = 40
