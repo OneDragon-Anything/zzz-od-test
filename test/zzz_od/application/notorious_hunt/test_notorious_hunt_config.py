@@ -28,6 +28,19 @@ def _make_config(
     return config
 
 
+def test_confirm_story_warning_requires_explicit_opt_in() -> None:
+    config = _make_config()
+    assert config.auto_confirm_story_warning is False
+    config.data['auto_confirm_story_warning'] = 'false'
+    assert config.auto_confirm_story_warning is False
+
+    config.auto_confirm_story_warning = True
+    assert config.auto_confirm_story_warning is True
+    config.save.assert_called_once()
+    config.auto_confirm_story_warning = False
+    assert config.auto_confirm_story_warning is False
+
+
 def _plan(
     run_times: int = 0,
     plan_times: int = 1,
