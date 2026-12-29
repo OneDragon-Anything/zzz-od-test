@@ -13,6 +13,9 @@
 
 from unittest.mock import MagicMock
 
+import pytest
+
+from one_dragon_qt.utils.config_utils import get_prop_adapter
 from zzz_od.application.charge_plan.charge_plan_config import ChargePlanItem
 from zzz_od.application.notorious_hunt.notorious_hunt_config import NotoriousHuntConfig
 
@@ -39,6 +42,36 @@ def test_confirm_story_warning_requires_explicit_opt_in() -> None:
     config.save.assert_called_once()
     config.auto_confirm_story_warning = False
     assert config.auto_confirm_story_warning is False
+
+
+@pytest.mark.parametrize(('raw', 'enabled'), [(1, True), (1.0, True), (0, False), (0.0, False)])
+def test_story_warning_adapter_replaces_numeric_values(raw: int | float, enabled: bool) -> None:
+    config = _make_config()
+    key = 'auto_confirm_story_warning'
+    config.data[key] = raw
+    adapter = get_prop_adapter(config, key)
+    assert adapter.get_value() is False
+    config.save.assert_not_called()
+
+    adapter.set_value(enabled)
+    assert config.data[key] is enabled
+    assert config.auto_confirm_story_warning is enabled
+    adapter.set_value(enabled)
+    config.save.assert_called_once()
+
+
+def test_story_warning_in_memory_update_keeps_other_settings() -> None:
+    config = _make_config()
+    key = 'auto_confirm_story_warning'
+    config.data[key] = 1
+    config.update('weekly_challenge_start_weekday', 3, save=False)
+    assert config.data[key] == 1 and config.auto_confirm_story_warning is False
+    config.update(key, True, save=False)
+    assert config.auto_confirm_story_warning is True
+    assert config.weekly_challenge_start_weekday == 3
+    config.update(key, 1, save=False)
+    assert config.auto_confirm_story_warning is False
+    config.save.assert_not_called()
 
 
 def _plan(
