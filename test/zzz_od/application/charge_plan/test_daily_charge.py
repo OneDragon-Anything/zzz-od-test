@@ -286,8 +286,13 @@ def test_restore_operation_on_reference_frames(daily_app: ChargePlanApp) -> None
     assert not record.can_plan_daily_charge(app.ctx.current_instance_idx)
 
 
-def test_full_activity_stops_before_training(daily_app: ChargePlanApp, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize('damaged', [False, True])
+def test_full_activity_stops_before_training(
+    daily_app: ChargePlanApp, monkeypatch: pytest.MonkeyPatch, damaged: bool,
+) -> None:
     app = daily_app
+    if damaged:
+        Path(app.run_record.file_path).write_bytes(b'daily_deploy: [')
     app.ctx.controller.set_phases([{'frame': ('快捷手册-日常', '默认')}])
     monkeypatch.setattr(BackToNormalWorld, 'execute', lambda self: OperationResult(True))
     goto = MagicMock(return_value=app.round_success())
@@ -295,6 +300,10 @@ def test_full_activity_stops_before_training(daily_app: ChargePlanApp, monkeypat
     result = _execute(app)
     assert result.success and result.status == '日常无需补电'
     goto.assert_called_once_with(screen_name='快捷手册-日常')
+    if damaged:
+        assert not app.ctx.controller.recorded_clicks
+        assert Path(app.run_record.file_path).read_bytes() == b'daily_deploy: ['
+        return
     stale = _ocr(
         ('今日最大活跃度', 430, 260, 180), ('400', 505, 300, 60),
         ('今日消耗60点电量', 837, 480, 220), ('进度：0/60', 848, 432, 125),
@@ -379,7 +388,9 @@ def test_pending_survives_restart_and_wrong_instance(daily_app: ChargePlanApp) -
 
 
 @pytest.mark.parametrize('source', ['simulation', 'hunt'])
-@pytest.mark.parametrize('result', ['sent', 'not-found', 'cancel', 'lost'])
+@pytest.mark.parametrize('result', [
+    'sent', 'not-found', 'cancel', 'lost', 'receipt', 'write-failed', 'background-uncertain',
+])
 def test_daily_deploy_survives_restart(
     daily_app: ChargePlanApp, monkeypatch: pytest.MonkeyPatch, source: str, result: str,
 ) -> None:
@@ -399,7 +410,17 @@ def test_daily_deploy_survives_restart(
           else Deploy(app.ctx))
     button = op.click_start if source == 'hunt' else op.deploy
     op.last_screenshot = np.zeros((1080, 1920, 3), dtype=np.uint8)
-    monkeypatch.setattr(app.ctx.controller, 'screenshot', lambda **kw: (0, op.last_screenshot.copy()))
+
+    def screenshot(**kw):
+        if result == 'receipt':
+            Path(app.run_record.file_path).write_bytes(b'daily_deploy: [')
+        return 0, op.last_screenshot.copy()
+
+    monkeypatch.setattr(app.ctx.controller, 'screenshot', screenshot)
+    if result == 'background-uncertain':
+        monkeypatch.setattr(app.ctx.controller, 'background_mode', True, raising=False)
+    if result == 'write-failed':
+        monkeypatch.setattr('os.replace', MagicMock(side_effect=PermissionError))
     monkeypatch.setattr(app.ctx.ocr, 'run_ocr', lambda image: _ocr(('出战', 1690, 1010, 78)))
     shown = app.round_retry() if result == 'not-found' else app.round_success()
     monkeypatch.setattr(op, 'round_by_find_area', lambda *a, **kw: shown)
@@ -407,7 +428,7 @@ def test_daily_deploy_survives_restart(
 
     def click(*args, **kwargs):
         calls.append(1)
-        if result == 'cancel':
+        if result in ('cancel', 'background-uncertain'):
             return app.round_retry()
         if result == 'lost':
             raise TimeoutError('点击后中断')
@@ -430,7 +451,11 @@ def test_daily_deploy_survives_restart(
                 app._run_challenge(battle)
         else:
             app._run_challenge(battle)
-    assert len(calls) == (0 if result == 'not-found' else 1)
+    if result == 'receipt':
+        assert not calls
+        assert Path(app.run_record.file_path).read_bytes() == b'daily_deploy: ['
+        return
+    assert len(calls) == (0 if result in ('not-found', 'write-failed') else 1)
     record = app.run_record
     record.reset_record()
     # 重新从磁盘加载，丢弃进程内的控制器和进度缓存。
@@ -440,7 +465,7 @@ def test_daily_deploy_survives_restart(
     restarted.daily_dt, restarted.daily_left = record.daily_dt, 60
     app.run_record, app._last_fought_left = restarted, None
     app._last_resources = (0, 0, 1)
-    sent = result in ('sent', 'lost')
+    sent = result in ('sent', 'lost', 'background-uncertain')
     assert app._prepare_daily_plan() is not sent
     if sent:
         assert not restarted.can_plan_daily_charge(idx)
@@ -588,7 +613,10 @@ def test_quantity_must_be_plain_digits(
     assert op._get_amount_by_area('兑换数量-数字输入框') is None
 
 
-def test_only_one_cell_when_confirmed(daily_app: ChargePlanApp, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize('background', [False, True])
+def test_only_one_cell_when_confirmed(
+    daily_app: ChargePlanApp, monkeypatch: pytest.MonkeyPatch, background: bool,
+) -> None:
     """用合成选框和 OCR 输入覆盖库存恰好为一、误选菲林、无按钮与同窗重复确认。"""
     ctx = daily_app.ctx
     record = daily_app.run_record
@@ -627,8 +655,13 @@ def test_only_one_cell_when_confirmed(daily_app: ChargePlanApp, monkeypatch: pyt
         enter_running_state(ctx)
         assert 'daily_restore' not in record.data
         with monkeypatch.context() as cancelled:
+            cancelled.setattr(ctx.controller, 'background_mode', background, raising=False)
             cancelled.setattr(ctx.controller, 'click', lambda *a, **kw: False)
             assert op.confirm_restore_charge().is_fail
+            if background:
+                assert not record.can_plan_daily_charge(ctx.current_instance_idx)
+                assert not op.confirm_restore_charge().is_success
+                return
             assert record.can_plan_daily_charge(ctx.current_instance_idx)
         assert op.confirm_restore_charge().is_success
         assert not op.confirm_restore_charge().is_success
@@ -763,7 +796,8 @@ def test_previous_day_still_needs_a_receipt(
     assert app._prepare_daily_plan() and app._daily_charge.source == '以太电池'
 
 
-@pytest.mark.parametrize('issue', ['button', 'price', 'crystal', 'inventory', 'quantity', 'pause', 'stop', 'day'])
+@pytest.mark.parametrize('issue', ['button', 'price', 'crystal', 'inventory', 'quantity', 'pause', 'stop', 'day',
+                                   'receipt'])
 def test_no_confirmation_if_offer_changes_after_saving(
     daily_app: ChargePlanApp, monkeypatch: pytest.MonkeyPatch, issue: str,
 ) -> None:
@@ -780,7 +814,9 @@ def test_no_confirmation_if_offer_changes_after_saving(
 
     def changed(idx: int) -> bool:
         assert save(idx)
-        if issue == 'button':
+        if issue == 'receipt':
+            Path(record.file_path).write_bytes(b'daily_restore: [')
+        elif issue == 'button':
             ocr['确认'][0].x += 40
         elif issue in ('price', 'crystal'):
             ocr.update(_ocr(('支付' if issue == 'price' else '消耗晶体', 500, 500, 40)))
@@ -798,7 +834,11 @@ def test_no_confirmation_if_offer_changes_after_saving(
 
     monkeypatch.setattr(record, 'begin_daily_restore', changed)
     assert op.confirm_restore_charge().is_fail
-    assert not ctx.controller.recorded_clicks and not record.get('daily_restore', {})
+    assert not ctx.controller.recorded_clicks
+    if issue == 'receipt':
+        assert Path(record.file_path).read_bytes() == b'daily_restore: ['
+    else:
+        assert not record.get('daily_restore', {})
 
 
 @pytest.mark.parametrize('change', ['none', 'wrong', 'slot', 'gap', 'cost', 'balance', 'payment', 'overlay', 'stale'])
