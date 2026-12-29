@@ -234,6 +234,14 @@ class TestTelegram:
                 },
                 'API_HOST 格式无效，需以 http:// 或 https:// 开头',
             ),
+            (
+                {
+                    'BOT_TOKEN': _DUMMY_BOT_TOKEN,
+                    'USER_ID': _DUMMY_SUPERGROUP_ID,
+                    'API_HOST': 'https://[::1',
+                },
+                'API_HOST 格式无效，需以 http:// 或 https:// 开头',
+            ),
         ],
     )
     def test_validate_config_rejects_invalid_inputs(
