@@ -457,3 +457,24 @@ def test_end_run_rejects_non_final_result(fault_dirs: Path) -> None:
         fault_records.end_run(run_id, 'running')
     fault_records.end_run(run_id, 'stopped')
     assert not any(f.run_id == run_id for f in fault_records.list_faults())
+
+
+@pytest.mark.parametrize('parameter', ['corpsecret', 'access_token'])
+def test_http_error_archive_masks_wecom_credentials(fault_dirs: Path, parameter: str) -> None:
+    from requests import HTTPError
+
+    run = fault_records.begin_run('wecom')
+    try:
+        url = f'https://example.invalid/api?agent=1&{parameter}=private-test-value'
+        raise HTTPError(f'503 Server Error for url: {url}')
+    except HTTPError:
+        log.exception('企业微信请求失败')
+    finally:
+        fault_records.end_run(run, 'fail')
+    record, = _faults_of(fault_records.wait_for_all_faults(), run)
+    with _open_archive(record) as archive:
+        for name in ('app_log.txt', 'exception.txt', 'summary.json'):
+            text = archive.read(name).decode()
+            assert 'private-test-value' not in text
+            if name != 'summary.json':
+                assert '503 Server Error' in text and f'{parameter}=***' in text

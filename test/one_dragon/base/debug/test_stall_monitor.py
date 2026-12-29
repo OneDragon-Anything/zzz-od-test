@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import Mock
 from zipfile import ZipFile
@@ -155,6 +156,19 @@ def test_node_timeout_defers_long_wait_for_legal_long_battle() -> None:
     assert '阈值 605.0s' in judgement.detail
 
 
+@pytest.mark.parametrize('period', [5, 6])
+def test_long_cycle_needs_three_full_repeats(period: int) -> None:
+    h = _Harness(heartbeat_timeout=1000.0, wait_timeout=1000.0, loop_timeout=100.0)
+    session = h.session()
+    for i in range(period * 3):
+        assert h.monitor.check_once() is None
+        session.begin_round(f'节点{i % period}', None)
+        session.record_round_result('SUCCESS', '已点击')
+        h.clock.advance(20.0)
+    judgement = h.monitor.check_once()
+    assert judgement is not None and judgement.category == CATEGORY_LOOP_NO_PROGRESS
+
+
 def test_loop_no_progress_needs_cycle_and_elapsed_then_rearms_on_progress() -> None:
     h = _Harness(heartbeat_timeout=1000.0, wait_timeout=1000.0, loop_timeout=100.0)
     session = h.session()
@@ -302,22 +316,21 @@ def test_concurrent_pause_resume_and_end_never_revive_snapshot() -> None:
     barrier = threading.Barrier(2)
 
     def chaos() -> None:
-        barrier.wait()
+        barrier.wait(timeout=5.0)
         for _ in range(200):
             session.record_pause()
             session.record_resume()
             session.mark_progress()
 
-    worker = threading.Thread(target=chaos)
-    worker.start()
-    barrier.wait()
-    for _ in range(100):
-        session.begin_round('节点A', None)
-        session.record_round_result('SUCCESS', '已点击')
-    session.end()
-    worker.join(timeout=5.0)
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        worker = executor.submit(chaos)
+        barrier.wait(timeout=5.0)
+        for _ in range(100):
+            session.begin_round('节点A', None)
+            session.record_round_result('SUCCESS', '已点击')
+        session.end()
+        worker.result(timeout=5.0)
 
-    assert not worker.is_alive()
     assert h.probe.activity is None
     assert h.monitor.check_once() is None
 

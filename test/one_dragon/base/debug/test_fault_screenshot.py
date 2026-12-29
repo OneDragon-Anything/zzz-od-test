@@ -45,6 +45,7 @@ def test_only_faults_take_independent_screenshots(tmp_path: Path, monkeypatch: p
         image.fill(0)
     finally:
         faults.end_run(run_id, 'fail')
+        faults.wait_for_all_faults()
     assert capture.call_count == 2
     record, = [r for r in faults.list_faults() if r.run_id == run_id]
     result = faults.wait_for_fault(record.fault_id)
@@ -68,6 +69,7 @@ def test_unavailable_screen_preserves_logs_without_recapture(tmp_path: Path, mon
         fault_id = faults.record_fault('模拟故障')
     finally:
         faults.end_run(run_id, 'fail')
+        faults.wait_for_all_faults()
     result = faults.wait_for_fault(fault_id)
     assert result.state == 'failed'
     with ZipFile(result.archive_path) as archive:
