@@ -267,7 +267,12 @@ def test_parent_wait_baseline_resets_after_nested_child_exits() -> None:
     assert activity.operation_name == '指令[ 外层 ]'
     assert activity.wait_started_at is None
     assert activity.wait_rounds == 0
-    # 子操作的 100s 不计入父操作此前的连续 WAIT，否则已超过 100s 阈值
+    progress = activity.progress_at
+    parent.record_round_result('WAIT', '等待子操作')
+    activity = h.probe.activity
+    assert activity is not None and activity.wait_rounds == 1
+    assert activity.progress_at == progress
+    # 父操作继续 WAIT 也不能带回切出前的起点。
     assert h.monitor.check_once() is None
 
 
