@@ -280,8 +280,7 @@ def test_stop_running_signals_stop(slot, mock_ctx):
     try:
         stopped, source = slot._stop()
         assert stopped is True and source == 'http'
-        assert mock_ctx.run_context.stop_running.called
-        assert mock_ctx.run_context.stop_running.call_args.args == ()
+        mock_ctx.run_context.stop_running.assert_called_once_with(by_user=True)
     finally:
         event.set()
 
