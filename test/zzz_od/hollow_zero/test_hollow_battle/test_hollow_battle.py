@@ -9,6 +9,9 @@ from test.harness.fixture_controller import (
     reset_running_state,
 )
 
+from zzz_od.application.hollow_zero.withered_domain.withered_domain_run_record import (
+    WitheredDomainRunRecord,
+)
 from zzz_od.hollow_zero.event import hollow_event_utils
 from zzz_od.hollow_zero.event.critical_stage import CriticalStage
 from zzz_od.hollow_zero.game_data.hollow_zero_event import HollowZeroSpecialEvent
@@ -69,3 +72,20 @@ class TestHollowBattle:
         record.add_daily_times.assert_not_called()
         if weekly_count:
             assert record.period_reward_complete is (not has_reward)
+
+    def test_retry_weekly_count_after_save_error(self, tmp_path, monkeypatch):
+        """保存失败后节点会重试，同一次通关只能增加一次周次数。"""
+        path = str(tmp_path / 'record.yml')
+        monkeypatch.setattr(WitheredDomainRunRecord, '_get_yaml_file_paths', lambda self: (path, path, None))
+        record = WitheredDomainRunRecord(Mock())
+        record.weekly_run_times = 3
+
+        with monkeypatch.context() as patch:
+            patch.setattr(record, 'save', Mock(side_effect=OSError('写入失败')))
+            for _ in range(2):
+                with pytest.raises(OSError):
+                    record.add_times()
+        record.add_times()
+
+        assert record.weekly_run_times == 4
+        assert WitheredDomainRunRecord(Mock()).weekly_run_times == 4
