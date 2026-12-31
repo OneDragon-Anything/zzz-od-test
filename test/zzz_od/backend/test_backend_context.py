@@ -517,8 +517,10 @@ def test_analyze_offline_ignores_save_image(monkeypatch, tmp_path) -> None:
 
     called: list = []
     monkeypatch.setattr(bc, '_save_screenshot', lambda img: called.append(img) or '/tmp/x.png')
-    img_path = tmp_path / 'shot.png'
-    cv2.imwrite(str(img_path), np.zeros((4, 4, 3), dtype=np.uint8))
+    img_path = tmp_path / '离线 截图.png'
+    ok, encoded = cv2.imencode('.png', np.zeros((4, 4, 3), dtype=np.uint8))
+    assert ok
+    img_path.write_bytes(encoded.tobytes())
     ctx = MagicMock()
     ctx.ready_for_application = True
     ctx.ocr_service.get_ocr_result_list.return_value = []
