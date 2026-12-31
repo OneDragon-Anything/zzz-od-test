@@ -33,11 +33,16 @@ from one_dragon.base.config.basic_game_config import TypeInputWay
 from one_dragon.base.config.game_account_config import GameRegionEnum
 from one_dragon.base.geometry.point import Point
 from one_dragon.envs.env_config import ScreenshotMethodEnum
+from zzz_od.operation.back_to_normal_world import BackToNormalWorld
 from zzz_od.operation.enter_game.enter_game import EnterGame
 
 
 class _WatchedEnterGame(WatchdogOperationMixin, EnterGame):
     """带看门狗的 EnterGame（看门狗通过混入覆盖 _execute_one_round）。"""
+
+
+class _WatchedBackToWorld(WatchdogOperationMixin, BackToNormalWorld):
+    """弹窗不消失时限制通用返回的轮数。"""
 
 
 def _build_phases() -> list[dict]:
@@ -146,6 +151,54 @@ class TestEnterGameFlow:
         assert fixture_controller.phase_idx == len(_build_phases()) - 1, (
             f'剧本未推进到末 phase：phase_idx={fixture_controller.phase_idx}'
         )
+
+    @pytest.mark.parametrize('entry', ['已打开窗口', '登录成功后', '初始登录页', '首次点击后'])
+    def test_relogin_after_data_update(
+        self, test_context: TestContext, fixture_controller: FixtureController, entry: str,
+    ) -> None:
+        """仅点更新提示中的确定，随后必须重新经过登录页并加载到大世界。"""
+        initial = _build_phases()
+        prefix = {'登录成功后': initial[:3], '首次点击后': initial[:1]}.get(entry, [])
+        prompt = {
+            'frame': ('打开游戏', '游戏数据更新'),
+            'exit': ('on_click_in', '打开游戏', '游戏数据更新-确定'),
+        }
+        phases = [*prefix, prompt, *initial]
+        fixture_controller.set_phases(phases)
+        test_context.game_account_config.game_region = 'cn'
+        op = _WatchedBackToWorld(test_context) if entry == '已打开窗口' else _WatchedEnterGame(test_context)
+        op.watchdog_max_rounds = 16
+        op._init_watchdog()
+        enter_running_state(test_context)
+        try:
+            with fast_sleep(op):
+                result = op.execute()
+        finally:
+            reset_running_state(test_context, op)
+
+        assert result.success, result.status
+        assert fixture_controller.phase_idx == len(phases) - 1
+        assert fixture_controller.click_hit_area('打开游戏', '游戏数据更新-确定')
+        assert len(fixture_controller.recorded_clicks) == (3 if prefix else 2)
+        assert not fixture_controller.recorded_inputs
+
+    @pytest.mark.parametrize('missing', ['游戏数据更新提示', '游戏数据更新-确定'])
+    @pytest.mark.parametrize('from_world', [False, True])
+    def test_incomplete_update_dialog_does_not_confirm(
+        self, test_context: TestContext, fixture_controller: FixtureController, missing: str, from_world: bool,
+    ) -> None:
+        """只看到正文或只有确定按钮时不能确认并重登。"""
+        screen = test_context.load_screen('打开游戏', '游戏数据更新').copy()
+        rect = test_context.screen_loader.get_area('打开游戏', missing).rect
+        screen[rect.y1:rect.y2, rect.x1:rect.x2] = 0
+        op = BackToNormalWorld(test_context) if from_world else EnterGame(test_context)
+        op.last_screenshot = screen
+        with fast_sleep(op):
+            result = op.check_screen_and_run() if from_world else op.wait_loading()
+        assert not result.is_success
+        assert not fixture_controller.click_hit_area('打开游戏', '游戏数据更新-确定')
+        if missing == '游戏数据更新-确定':
+            assert not fixture_controller.recorded_clicks
 
 
 def _fmt_clicks(clicks: list) -> str:
