@@ -1,9 +1,11 @@
 """测试 GitService 的仓库级 shallow 状态迁移。"""
 
 import contextlib
+import os
 import shutil
 import socket
 import subprocess
+import sys
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -122,14 +124,25 @@ def _serve_git_daemon(repository_root: Path) -> Iterator[str]:
     if shutil.which('git') is None:
         pytest.skip('当前环境没有 git 命令')
 
+    command = ['git', 'daemon']
+    env = None
+    if sys.platform == 'win32':
+        # 终止 git.exe 不能关闭其子进程。直接持有 daemon，保留 Git for Windows 的 DLL 搜索路径。
+        git_core = Path(_git(repository_root, '--exec-path'))
+        daemon = git_core / 'git-daemon.exe'
+        if not daemon.is_file():
+            pytest.skip('当前 Git 发行包缺少 git-daemon.exe')
+        command = [str(daemon)]
+        env = os.environ.copy()
+        env['PATH'] = os.pathsep.join([str(git_core.parent.parent / 'bin'), env.get('PATH', '')])
+
     with socket.socket() as probe:
         probe.bind(('127.0.0.1', 0))
         port = int(probe.getsockname()[1])
 
     process = subprocess.Popen(
         [
-            'git',
-            'daemon',
+            *command,
             '--reuseaddr',
             '--export-all',
             f'--base-path={repository_root}',
@@ -137,6 +150,7 @@ def _serve_git_daemon(repository_root: Path) -> Iterator[str]:
             f'--port={port}',
             str(repository_root),
         ],
+        env=env,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         text=True,
@@ -149,13 +163,16 @@ def _serve_git_daemon(repository_root: Path) -> Iterator[str]:
             if process.poll() is not None:
                 stderr = process.stderr.read() if process.stderr is not None else ''
                 pytest.skip(f'当前环境无法启动 git daemon: {stderr.strip()}')
-            readiness = subprocess.run(
-                ['git', 'ls-remote', remote_url],
-                capture_output=True,
-                text=True,
-                encoding='utf-8',
-                timeout=1,
-            )
+            try:
+                readiness = subprocess.run(
+                    ['git', 'ls-remote', remote_url],
+                    capture_output=True,
+                    text=True,
+                    encoding='utf-8',
+                    timeout=1,
+                )
+            except subprocess.TimeoutExpired:
+                continue  # 首次探测可能早于监听，仍受外层启动时限约束
             if readiness.returncode == 0:
                 break
             time.sleep(0.05)
@@ -821,6 +838,76 @@ def test_import_refreshes_repository_before_history_walk(tmp_path: Path) -> None
     assert [commit.id for commit in refreshed_repo.walk(tip_oid)] == [tip_oid, root_oid]
 
 
+@pytest.mark.parametrize('kind', ['tree', 'blob'])
+def test_import_preserves_non_commit_checkpoint(tmp_path: Path, kind: str) -> None:
+    """工具使用 tree 或 blob 保存检查点，不能因此阻断主分支增量更新。"""
+    source, target, root, previous, shallow = _create_import_repositories(tmp_path)
+    remote = pygit2.Repository(str(source))
+    tip = _create_commit(remote, 'refs/heads/main', 'new tip', [previous])
+    remote.free()
+    service = _create_service(target, 'main')
+    repo = service._open_repo()
+    assert tip not in repo
+    checkpoint = 'refs/codex/turn-diffs/checkpoints/example'
+    tree = repo[root].tree
+    object_id = tree.id if kind == 'tree' else tree['README.md'].id
+    repo.references.create(checkpoint, object_id)
+    alias = 'refs/tools/last-checkpoint'
+    repo.references.create(alias, checkpoint)
+
+    service._import_fetch_result(str(source), None, 0, 1, original_shallow_snapshot=shallow)
+
+    updated = service._open_repo()
+    assert updated.references[checkpoint].target == object_id
+    assert updated.references[alias].target == checkpoint
+    assert updated.references['refs/remotes/origin/main'].target == tip
+    assert [commit.id for commit in updated.walk(tip)] == [tip, previous, root]
+    assert _read_shallow_snapshot(Path(updated.path) / 'shallow') == shallow
+    assert not list(updated.remotes.names())
+
+
+def test_import_does_not_retry_other_value_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    source, target, root, _, shallow = _create_import_repositories(tmp_path)
+    service = _create_service(target, 'main')
+    calls = []
+
+    def fail_fetch(remote: pygit2.Remote, **kwargs) -> None:
+        calls.append(remote.name)
+        raise ValueError('invalid refspec')
+
+    monkeypatch.setattr(pygit2.Remote, 'fetch', fail_fetch)
+    with pytest.raises(ValueError, match='invalid refspec'):
+        service._import_fetch_result(str(source), None, 0, 1, original_shallow_snapshot=shallow)
+    assert len(calls) == 1
+    assert service._open_repo().references['refs/remotes/origin/main'].target == root
+
+
+def test_checkpoint_survives_import_rollback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    source, target, root, previous, shallow = _create_import_repositories(tmp_path)
+    remote = pygit2.Repository(str(source))
+    tip = _create_commit(remote, 'refs/heads/main', 'new tip', [previous])
+    remote.free()
+    service = _create_service(target, 'main')
+    repo = service._open_repo()
+    checkpoint = 'refs/tools/snapshot'
+    tree_id = repo[root].tree.id
+    repo.references.create(checkpoint, tree_id)
+
+    def fail_shallow_write(active: pygit2.Repository, *args) -> None:
+        assert active.references[checkpoint].target == tree_id
+        assert active.references['refs/remotes/origin/main'].target == tip
+        raise RuntimeError('shallow write failed')
+
+    monkeypatch.setattr(git_service_module, '_sync_shallow_file', fail_shallow_write)
+    with pytest.raises(RuntimeError, match='shallow write failed'):
+        service._import_fetch_result(str(source), None, 0, 1, original_shallow_snapshot=shallow)
+    restored = service._open_repo()
+    assert restored.references[checkpoint].target == tree_id
+    assert restored.references['refs/remotes/origin/main'].target == root
+    assert _read_shallow_snapshot(Path(restored.path) / 'shallow') == shallow
+    assert not list(restored.remotes.names())
+
+
 def test_import_updates_configured_primary_branch_reference(tmp_path: Path) -> None:
     source_path = tmp_path / 'source.git'
     source_repo = pygit2.init_repository(str(source_path), bare=True)
@@ -887,9 +974,11 @@ def test_import_failure_restores_shallow_and_references(
     )
 
 
+@pytest.mark.parametrize('with_checkpoint', [False, True])
 def test_git_daemon_incremental_fetch_keeps_primary_shallow_boundary(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    with_checkpoint: bool,
 ) -> None:
     server_root = tmp_path / 'server'
     source_path = server_root / 'repo.git'
@@ -940,11 +1029,16 @@ def test_git_daemon_incremental_fetch_keeps_primary_shallow_boundary(
         assert 'refs/tags/develop-tip' not in repo.references
         assert 'refs/tags/feature-tip' not in repo.references
         repo.references.create('refs/heads/develop', primary_oid, force=True)
+        if with_checkpoint:
+            checkpoint_id = repo[primary_oid].tree.id
+            repo.references.create('refs/tools/snapshot', checkpoint_id)
 
         git_service.env_config.git_branch = 'feature'
         git_service._fetch_remote_once(remote_url, None, 0.0, 1.0)
         repo = git_service._open_repo()
         feature_oid = repo.references['refs/remotes/origin/feature'].target
+        if with_checkpoint:
+            assert repo.references['refs/tools/snapshot'].target == checkpoint_id
         repo.references.create('refs/heads/feature', feature_oid, force=True)
         shallow_oids = set(
             _parse_shallow_snapshot(
@@ -1139,9 +1233,11 @@ def test_git_daemon_rebuilds_malformed_repository_as_shallow_branch(
     assert (backup_dirs[0] / 'shallow').read_bytes() == malformed_shallow
 
 
+@pytest.mark.parametrize('with_checkpoint', [False, True])
 def test_git_daemon_fetches_only_explicit_annotated_tag_at_depth_one(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    with_checkpoint: bool,
 ) -> None:
     server_root = tmp_path / 'server'
     source_path = server_root / 'repo.git'
@@ -1182,10 +1278,16 @@ def test_git_daemon_fetches_only_explicit_annotated_tag_at_depth_one(
         lambda *sub_paths: str((tmp_path / 'runtime').joinpath(*sub_paths)),
     )
 
+    if with_checkpoint:
+        target = git_service._open_repo()
+        checkpoint_id = target.create_blob(b'work in progress')
+        target.references.create('refs/tools/snapshot', checkpoint_id)
     with _serve_git_daemon(server_root) as remote_url:
         git_service._fetch_remote_once(remote_url, None, 0.0, 1.0, 'v1.0.0')
 
     repo = git_service._open_repo()
+    if with_checkpoint:
+        assert repo.references['refs/tools/snapshot'].target == checkpoint_id
     tag_object = repo.revparse_single('refs/tags/v1.0.0')
     tag_commit = tag_object.peel(pygit2.Commit)
     assert tag_commit.id == tip_oid
