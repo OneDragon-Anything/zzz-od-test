@@ -23,6 +23,7 @@
 - `丽都城募/`:默认、成长任务(city_fund 大月卡;5 tab)
 - `报刊亭/`:默认、刮态(scratch_card;嗷呜对话/确认待补)
 - `3D地图/`:默认(传送枢纽;选传送点/前往待补)
+- `迷失之地-大世界/` 下的「黄金复仇者」来自主仓 [#3215](https://github.com/OneDragon-Anything/ZenlessZoneZero-OneDragon/issues/3215) 第二张截图，按标准坐标归一化后仅保留对话框和右侧选项，用于战斗转对话回放。
 
 > `警告_游戏前详阅` 用下划线(screen_name `警告:游戏前详阅` 带冒号,Windows 目录名非法)。
 
