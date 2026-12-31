@@ -182,6 +182,47 @@ def _group(test_context, monkeypatch, app_id):
     return group, app
 
 
+@pytest.mark.parametrize('matched', [False, True])
+def test_factory_cannot_suppress_recursive_recovery(test_context, monkeypatch, recovery, matched):
+    """只读识别阶段递归调用返回，不能靠返回 None 或操作对象绕过失败。"""
+    frame, handler = recovery
+    context = test_context.run_context
+    group, app = _group(test_context, monkeypatch, 'other')
+    group.last_screenshot = frame
+    group.last_screenshot_time = 1
+    nested = []
+
+    def claim(screen):
+        nested.append(context.try_recover_world(screen, 1))
+        return handler if matched else None
+
+    monkeypatch.setattr(context._application_factory_map['test_recovery'], 'create_world_recovery', claim)
+    assert group.run_app().is_fail
+    assert len(nested) == 1 and not nested[0].success
+    assert context.world_recovery_failure is nested[0]
+    assert context.try_recover_world(frame, 2) is nested[0]
+    handler.execute.assert_not_called()
+    app.execute.assert_not_called()
+
+
+def test_parallel_claim_rejected_without_failing_owner(test_context, monkeypatch, recovery):
+    """另一个线程的重复请求只拒绝该请求，不能中止正在识别的线程。"""
+    frame, _ = recovery
+    context = test_context.run_context
+    parallel = []
+
+    def claim(screen):
+        worker = Thread(target=lambda: parallel.append(context.try_recover_world(screen, 1)), daemon=True)
+        worker.start()
+        worker.join(timeout=3)
+        return None
+
+    monkeypatch.setattr(context._application_factory_map['test_recovery'], 'create_world_recovery', claim)
+    assert context.try_recover_world(frame, 1) is None
+    assert len(parallel) == 1 and not parallel[0].success
+    assert context.world_recovery_failure is None
+
+
 def test_group_checks_own_game_before_starting_it(test_context, monkeypatch, recovery):
     frame, handler = recovery
     handler.execute.return_value = OperationResult(False, '正在对局')
