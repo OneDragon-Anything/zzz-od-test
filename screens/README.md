@@ -18,6 +18,7 @@
 - `菜单-更多功能/`:默认(功能入口枢纽 fixture)
 - `兑换码输入/`:默认(redemption_code 输入态)
 - `仓库-驱动仓库/`:默认(驱动盘管理,音擎 TAB-驱动盘)
+- `零号空洞-事件/全自动医疗仓.webp` 和 `零号空洞-事件/医疗仓离开.webp` 取自主仓 [#2680](https://github.com/OneDragon-Anything/ZenlessZoneZero-OneDragon/issues/2680) 的第三张与首张截图，仅保留右侧菜单和离开后的对话。
 - `仓库-驱动仓库-驱动盘拆解/`:默认、快速选择(drive_disc_dismantle;拆解确认待补)
 - `快捷手册-日常/`:默认(engagement_reward 今日活跃度;领取弹窗待补)
 - `丽都城募/`:默认、成长任务(city_fund 大月卡;5 tab)
