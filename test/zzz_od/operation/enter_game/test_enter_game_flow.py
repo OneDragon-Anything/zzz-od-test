@@ -103,13 +103,17 @@ def fixture_controller(
 class TestEnterGameFlow:
     """EnterGame 端到端流程测试。"""
 
+    @pytest.mark.parametrize('landing', ['普通', '勘域-职工社区旧址'])
     def test_enter_game_reaches_big_world(
         self,
         test_context: TestContext,
         fixture_controller: FixtureController,
+        landing: str,
     ) -> None:
-        # 载入剧本
-        fixture_controller.set_phases(_build_phases())
+        # #3262 冷启动可能直接落在勘域，不能在登录成功节点反复点左上角返回。
+        phases = _build_phases()
+        phases[-1]['frame'] = ('大世界', landing)
+        fixture_controller.set_phases(phases)
 
         # CN 区服；无账号密码 → force_login=False，直接走已登录态进入。
         test_context.game_account_config.game_region = 'cn'
@@ -143,8 +147,11 @@ class TestEnterGameFlow:
         )
 
         # 健全性：op 已消费到剧本末 phase（大世界）。
-        assert fixture_controller.phase_idx == len(_build_phases()) - 1, (
+        assert fixture_controller.phase_idx == len(phases) - 1, (
             f'剧本未推进到末 phase：phase_idx={fixture_controller.phase_idx}'
+        )
+        assert not fixture_controller.click_hit_area('菜单', '返回'), _fmt_clicks(
+            fixture_controller.recorded_clicks,
         )
 
 
