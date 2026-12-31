@@ -111,7 +111,7 @@ def test_restart_waits_only_for_a_bounded_time(install, monkeypatch, released):
         with instance_lock.single_instance():
             pass
     else:
-        with pytest.raises(instance_lock.InstanceLockError, match='已在运行'), instance_lock.single_instance():
+        with pytest.raises(instance_lock.RestartTimeoutError, match='尚未结束'), instance_lock.single_instance():
             pytest.fail('超时后不能启动第二个实例')
     assert attempt.call_count == 2
     clock.sleep.assert_called_once()
@@ -222,3 +222,39 @@ def test_gui_restart_returns_to_event_loop(install, monkeypatch, source, action)
         exit_app.assert_called_once_with(0)
     else:
         exit_app.assert_not_called()
+
+
+def test_restart_allows_slow_shutdown(install, monkeypatch):
+    """关窗时推送服务仍可能在等最长 15 秒的 Webhook 请求。"""
+    from one_dragon.launcher import instance_lock
+
+    monkeypatch.setenv('ONE_DRAGON_RESTART', '1')
+    clock = Mock()
+    clock.monotonic.side_effect = [0, 5, 15]
+    monkeypatch.setattr(instance_lock, 'time', clock)
+    monkeypatch.setattr(instance_lock, '_try_lock', Mock(side_effect=[False, False, True]))
+    with instance_lock.single_instance():
+        assert clock.sleep.call_count == 2
+
+
+@pytest.mark.parametrize('retry', [True, False])
+def test_gui_restart_can_retry_after_timeout(launch, monkeypatch, retry):
+    from PySide6.QtWidgets import QMessageBox
+
+    from one_dragon.launcher import instance_lock
+
+    start, entered, dialog = launch
+    buttons = QMessageBox.StandardButton
+    dialog.return_value = buttons.Retry if retry else buttons.Cancel
+    monkeypatch.setenv('ONE_DRAGON_RESTART', '1')
+    clock = Mock()
+    clock.monotonic.side_effect = [0, instance_lock._RESTART_WAIT_SECONDS, 100]
+    monkeypatch.setattr(instance_lock, 'time', clock)
+    attempt = Mock(side_effect=[False, True])
+    monkeypatch.setattr(instance_lock, '_try_lock', attempt)
+
+    assert start('gui') == (0 if retry else 1)
+    dialog.assert_called_once()
+    assert dialog.call_args.args[3] == buttons.Retry | buttons.Cancel
+    assert attempt.call_count == (2 if retry else 1)
+    assert entered == (['gui'] if retry else [])
