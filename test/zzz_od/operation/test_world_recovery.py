@@ -15,6 +15,7 @@ from test.harness.fixture_controller import (
 from one_dragon.base.operation.application.application_factory import ApplicationFactory
 from one_dragon.base.operation.application.group_application import GroupApplication
 from one_dragon.base.operation.operation_base import OperationResult
+from one_dragon.base.operation.operation_round_result import OperationRoundResultEnum
 from zzz_od.operation.back_to_normal_world import BackToNormalWorld
 from zzz_od.operation.enter_game.enter_game import EnterGame
 
@@ -406,9 +407,57 @@ def test_pause_between_screenshot_and_claim(test_context, monkeypatch, recovery,
     if scene in ('world', 'game'):
         assert result.is_success
         app.execute.assert_called_once()
-    else:
-        assert result.is_fail
+    elif scene == 'unknown':
+        assert result.result == OperationRoundResultEnum.WAIT
+        assert context.world_recovery_failure is None
         app.execute.assert_not_called()
+        group.last_screenshot = fresh
+        group.last_screenshot_time = context._last_resume_at + 1
+        assert group.run_app().status == GroupApplication.STATUS_NEXT
+        app.execute.assert_called_once()
+    else:
+        assert result.is_fail and context.world_recovery_failure is not None
+        app.execute.assert_not_called()
+
+
+@pytest.mark.parametrize('operation', [EnterGame, BackToNormalWorld])
+def test_resume_on_unclaimed_menu_rechecks_without_using_old_frame(
+    test_context, monkeypatch, recovery, operation,
+) -> None:
+    """没有插件接管时也要丢掉暂停前的入口图，下一轮才可继续通用识别。"""
+    frame, _ = recovery
+    context = test_context.run_context
+    monkeypatch.setattr(context, '_application_factory_map', {})
+    monkeypatch.setattr(context.event_bus, 'dispatch_event', Mock())
+    op = operation(test_context)
+    op.last_screenshot = frame
+    op.last_screenshot_time = 1
+    context.switch_context_pause_and_run()
+    context.switch_context_pause_and_run()
+    menu = frame.copy()
+    capture = Mock(return_value=(context._last_resume_at + 1, menu))
+    monkeypatch.setattr(test_context.controller, 'screenshot', capture)
+    click = Mock()
+    monkeypatch.setattr(test_context.controller, 'click', click)
+    if operation is EnterGame:
+        run = op.wait_loading
+        generic = Mock(return_value=op.round_success('已识别菜单'))
+        monkeypatch.setattr(op, 'check_screen_to_interact', generic)
+    else:
+        run = op.check_screen_and_run
+        generic = Mock(return_value='大世界-普通')
+        monkeypatch.setattr(op, 'check_and_update_current_screen', generic)
+
+    with fast_sleep(op):
+        assert run().result == OperationRoundResultEnum.WAIT
+        assert context.world_recovery_failure is None
+        generic.assert_not_called()
+        click.assert_not_called()
+        capture.assert_called_once_with(independent=True)
+        op.last_screenshot_time, op.last_screenshot = context._last_resume_at + 2, menu.copy()
+        assert run().is_success
+        generic.assert_called_once()
+        click.assert_not_called()
 
 
 def test_stop_wins_over_pending_resume(test_context, monkeypatch, recovery) -> None:
