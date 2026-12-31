@@ -1,4 +1,5 @@
 """咖啡店只点已配置的饮品。截图来自 #3264 和原有的片刻闲存档。"""
+import logging
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -9,6 +10,7 @@ from test.conftest import TestContext
 from one_dragon.base.matcher.match_result import MatchResult, MatchResultList
 from one_dragon.base.operation.application import application_const
 from one_dragon.base.operation.operation_round_result import OperationRoundResultEnum
+from one_dragon.utils.log_utils import log
 from zzz_od.application.coffee.coffee_app import CoffeeApp
 from zzz_od.application.coffee.coffee_config import CoffeeTransportPoint
 
@@ -58,6 +60,51 @@ def test_order_and_confirm(
     with patch.object(coffee, 'round_by_find_and_click_area', return_value=coffee.round_success()):
         confirm = coffee.charge_confirm()
         assert confirm.is_success and confirm.status != coffee.STATUS_EXTRA_COFFEE
+
+
+@pytest.fixture
+def decisions(caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> pytest.LogCaptureFixture:
+    monkeypatch.setattr(log, 'propagate', True)
+    caplog.set_level(logging.DEBUG, logger=log.name)
+    return caplog
+
+
+@pytest.mark.parametrize(('names', 'reason'), [
+    ((), '未识别到选项'),
+    (('不喝了',), '未命中目标'),
+    (('鲜萃红茶', '鲜萃红茶'), '目标位置不唯一'),
+    (('鲜萃红茶', '来杯「鲜萃红茶」！'), '目标位置不唯一'),
+    (('沙罗特调', '沙罗特调'), '匹配位置不唯一'),
+    (('汀曼特调 鲜萃红茶',), '混入其他饮品'),
+    (('沙罗特调 鲜萃红茶',), '混入其他饮品'),
+])
+def test_rejected_matches_explain_why(
+    coffee: CoffeeApp, decisions: pytest.LogCaptureFixture, names: tuple[str, ...], reason: str,
+) -> None:
+    coffee.config.data.update(transport_point=CoffeeTransportPoint.POINT_3.value.value, coffee_choice='alternative')
+    assert coffee._match_dialog_order(_options(*names)) is None
+    records = [r.getMessage() for r in decisions.records if r.levelno == logging.DEBUG and reason in r.getMessage()]
+    assert len(records) == 1
+    assert all(value in records[0] for value in ('鲜萃红茶', '候选', '选项', *names))
+
+
+@pytest.mark.parametrize('name', ['沙罗特调', '沙罗特调（淡）', '沙罗特调（浓）'])
+def test_extra_with_shared_prefix_is_still_available(coffee: CoffeeApp, name: str) -> None:
+    assert coffee._match_dialog_order(_options(name)) == (name, name)
+    assert coffee._match_dialog_order(_options(f'{name} 汀曼特调')) is None
+
+
+def test_log_selection_only_after_accepted_click(coffee: CoffeeApp, decisions: pytest.LogCaptureFixture) -> None:
+    coffee.config.data.update(transport_point=CoffeeTransportPoint.POINT_3.value.value, coffee_choice='alternative')
+    coffee.ctx.mock_screen('咖啡店', '对话点单-选项')
+    coffee.screenshot()
+    coffee.ctx.controller.click.return_value = False
+    assert coffee.dialog_choose_coffee().result == OperationRoundResultEnum.RETRY
+    assert not any('已点击饮品' in msg for msg in decisions.messages)
+    coffee.ctx.controller.click.return_value = True
+    assert coffee.dialog_choose_coffee().is_success
+    hits = [r.getMessage() for r in decisions.records if r.levelno == logging.INFO and '已点击饮品' in r.getMessage()]
+    assert len(hits) == 1 and '鲜萃红茶' in hits[0] and '选项' in hits[0]
 
 
 def test_rejected_dialog_click_only_retries(coffee: CoffeeApp) -> None:
@@ -130,11 +177,12 @@ def test_merged_rows_also_protect_default_drink(coffee: CoffeeApp) -> None:
 
 
 def test_stale_coffee_data_never_selects_an_unregistered_drink(
-    coffee: CoffeeApp, monkeypatch: pytest.MonkeyPatch,
+    coffee: CoffeeApp, monkeypatch: pytest.MonkeyPatch, decisions: pytest.LogCaptureFixture,
 ) -> None:
     coffee.config.data.update(transport_point=CoffeeTransportPoint.POINT_3.value.value, coffee_choice='alternative')
     monkeypatch.delitem(coffee.ctx.compendium_service.name_2_coffee, '鲜萃红茶', raising=False)
     assert coffee._match_dialog_order(_options('汀曼特调', '鲜萃红茶')) is None
+    assert any('目标未登记' in msg and '鲜萃红茶' in msg for msg in decisions.messages)
     assert not coffee.had_coffee_list
 
 
@@ -145,6 +193,9 @@ def test_stale_coffee_data_never_selects_an_unregistered_drink(
     (('浓缩咖啡', '沙罗特调'), 'alternative', True, '沙罗特调'),
     (('汀曼特调', '浓咖啡'), 'alternative', True, None),
     (('汀曼特调 浓缩咖啡',), 'alternative', True, None),
+    (('沙罗特调（淡） 汀曼特调',), 'alternative', True, None),
+    (('沙罗特调（浓）',), 'alternative', True, '沙罗特调（浓）'),
+    (('沙罗特调（淡）',), 'alternative', True, '沙罗特调（淡）'),
     (('汀曼特调',), 'alternative', True, None),
     (('浓缩咖啡',), 'alternative', False, None),
 ])
