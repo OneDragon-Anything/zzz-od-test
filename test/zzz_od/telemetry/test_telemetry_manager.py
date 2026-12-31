@@ -1,7 +1,9 @@
 """用临时配置与拦截的 HTTP 调用检查使用统计，任何用例均不向外发送数据。"""
 import os
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timedelta
 from pathlib import Path
+from threading import Barrier, Event
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from uuid import UUID, uuid4
@@ -203,6 +205,136 @@ def test_opt_out_during_version_lookup(config_path: Path, send: Mock, method: st
         client.assert_not_called()
     manager.shutdown()
     send.assert_not_called()
+
+
+@pytest.mark.parametrize(('raw', 'enabled'), [('1', True), ('0', False), ('1.0', True)])
+def test_switch_persists_a_boolean_even_for_equal_numbers(
+    config_path: Path, send: Mock, raw: str, enabled: bool,
+) -> None:
+    config_path.write_text(f'enabled: {raw}\nother: keep\n', encoding='utf-8')
+    manager = _manager()
+    assert not manager.is_opted_in()
+    assert manager.set_enabled(enabled)
+    saved = yaml.safe_load(config_path.read_text(encoding='utf-8'))
+    assert saved['enabled'] is enabled
+    assert saved['other'] == 'keep'
+    assert _manager().is_opted_in() is enabled
+    send.assert_not_called()
+
+
+def test_first_install_cannot_overwrite_opt_out(config_path: Path, send: Mock) -> None:
+    config_path.write_text('enabled: true\n', encoding='utf-8')
+    manager = _manager()
+    snapshot, resume = Event(), Event()
+    config_class = telemetry_manager.TelemetryConfig
+    create_id = config_class.get_or_create_install_id
+
+    def pause(config):
+        snapshot.set()
+        assert resume.wait(5)
+        return create_id(config)
+
+    with patch.object(config_class, 'get_or_create_install_id', pause), ThreadPoolExecutor(max_workers=2) as pool:
+        started = pool.submit(manager.initialize)
+        try:
+            assert snapshot.wait(5)
+            revoked = pool.submit(manager.set_enabled, False)
+            # 无同步保护时，撤回可先写完。持锁时允许撤回在安装标识写入后完成。
+            wait([revoked], timeout=0.2)
+        finally:
+            resume.set()
+        assert revoked.result(timeout=5)
+        started.result(timeout=5)
+    assert yaml.safe_load(config_path.read_text(encoding='utf-8'))['enabled'] is False
+    assert not _manager().initialize()
+    assert not manager.is_enabled()
+
+
+@pytest.mark.parametrize('pause_at', ['version', 'client'])
+def test_revoking_consent_invalidates_pending_start(
+    config_path: Path, send: Mock, pause_at: str,
+) -> None:
+    config_path.write_text('enabled: true\n', encoding='utf-8')
+    manager = _manager()
+    reached, resume = Event(), Event()
+    target, name = ((manager, '_get_launcher_version') if pause_at == 'version'
+                    else (telemetry_manager, 'AliyunWebTrackingClient'))
+    original = getattr(target, name)
+
+    def pause(*args):
+        reached.set()
+        assert resume.wait(5)
+        return original(*args)
+
+    with patch.object(target, name, side_effect=pause), ThreadPoolExecutor(max_workers=2) as pool:
+        started = pool.submit(manager.initialize)
+        try:
+            assert reached.wait(5)
+            assert pool.submit(manager.set_enabled, False).result(timeout=5)
+            assert not _manager().is_opted_in()
+            if pause_at == 'version':
+                # 重新开启仅对下一次初始化生效。
+                assert manager.set_enabled(True)
+        finally:
+            resume.set()
+        assert not started.result(timeout=5)
+    assert not manager.is_enabled()
+    manager.shutdown()
+    assert _manager().is_opted_in() is (pause_at == 'version')
+    send.assert_not_called()
+
+
+def test_concurrent_initialization_only_sends_one_launch(config_path: Path, send: Mock) -> None:
+    config_path.write_text('enabled: true\n', encoding='utf-8')
+    manager = _manager()
+    versions = Barrier(2, timeout=5)
+
+    def version() -> str:
+        versions.wait()
+        return '2.0'
+
+    with patch.object(manager, '_get_launcher_version', side_effect=version), ThreadPoolExecutor(max_workers=2) as pool:
+        attempts = [pool.submit(manager.initialize) for _ in range(2)]
+        assert all(attempt.result(timeout=5) for attempt in attempts)
+    manager.shutdown()
+    first, last = (call.kwargs['params'] for call in send.call_args_list)
+    assert first['event_name'] == 'app_launched' and last['event_name'] == 'app_shutdown'
+    assert first['session_id'] == last['session_id']
+
+
+def test_shutdown_invalidates_pending_start(config_path: Path, send: Mock) -> None:
+    config_path.write_text('enabled: true\n', encoding='utf-8')
+    manager = _manager()
+    with patch.object(manager, '_get_launcher_version', side_effect=manager.shutdown):
+        assert not manager.initialize()
+    assert not manager.is_enabled()
+    assert manager.is_opted_in()
+    send.assert_not_called()
+
+
+def test_network_does_not_block_opt_out(config_path: Path, send: Mock) -> None:
+    config_path.write_text('enabled: true\n', encoding='utf-8')
+    manager = _manager()
+    reached, resume = Event(), Event()
+
+    def delayed_request(*args, **kwargs):
+        reached.set()
+        assert resume.wait(5)
+        return SimpleNamespace(status_code=200)
+
+    send.side_effect = delayed_request
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        started = pool.submit(manager.initialize)
+        try:
+            assert reached.wait(5)
+            assert pool.submit(manager.set_enabled, False).result(timeout=5)
+            assert not manager.is_enabled()
+        finally:
+            resume.set()
+        started.result(timeout=5)
+    manager.shutdown()
+    send.assert_called_once()
+    assert not _manager().is_opted_in()
 
 
 def test_settings_switch_round_trip(
