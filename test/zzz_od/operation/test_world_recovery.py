@@ -1,5 +1,6 @@
 """插件识别自己的画面，宿主裁决是否可以继续运行。"""
 
+from threading import Condition, Event, Thread, current_thread
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -34,6 +35,8 @@ def recovery(test_context, monkeypatch):
     ))
     monkeypatch.setitem(test_context.run_context._application_factory_map, factory.app_id, factory)
     monkeypatch.setattr(test_context.run_context, 'world_recovery_failure', None)
+    monkeypatch.setattr(test_context.run_context, 'last_run_result', None)
+    monkeypatch.setattr(test_context.run_context, '_last_resume_at', None, raising=False)
     enter_running_state(test_context)
     try:
         yield frame, handler
@@ -41,7 +44,7 @@ def recovery(test_context, monkeypatch):
         reset_running_state(test_context, handler)
 
 
-def test_minimap_alone_is_not_world(test_context, monkeypatch):
+def test_minimap_alone_is_not_world(test_context, monkeypatch, recovery):
     """局内也能检测到小地图，不能因此给下一个应用放行。"""
     op = BackToNormalWorld(test_context)
     op.last_screenshot = test_context.load_screen('迷失之地-入口-常规', '常规副本')
@@ -54,7 +57,7 @@ def test_minimap_alone_is_not_world(test_context, monkeypatch):
     with fast_sleep(op):
         result = op.check_screen_and_run()
 
-    assert not result.is_success
+    assert not result.is_success and result.status == '仅发现小地图，等待大世界画面'
     click.assert_not_called()
 
 
@@ -283,3 +286,185 @@ def test_group_starts_application_only_after_host_verifies_world(test_context, m
     assert group.run_app().status == GroupApplication.STATUS_NEXT
     assert [action[0] for action in order.mock_calls] == ['recover', 'screenshot', 'start']
     order.screenshot.assert_called_once_with(independent=True)
+
+
+@pytest.mark.parametrize('phase', ['claim', 'capture', 'stop'])
+def test_pause_during_recovery_waits_for_new_frame(test_context, monkeypatch, recovery, phase):
+    """暂停时不能放行应用、记为失败或反复执行同一玩法。"""
+    frame, handler = recovery
+    context = test_context.run_context
+    group, app = _group(test_context, monkeypatch, 'other')
+    group.last_screenshot = frame
+    group.last_screenshot_time = 1
+    landing = test_context.load_screen('大世界', '普通')
+    monkeypatch.setattr(context.event_bus, 'dispatch_event', Mock())
+    paused = Event()
+    done = Event()
+
+    def pause():
+        context.switch_context_pause_and_run()
+        paused.set()
+
+    def claim(screen):
+        if phase == 'claim':
+            pause()
+        return handler
+
+    def capture(independent):
+        assert independent and context.is_context_running
+        if phase != 'claim' and not paused.is_set():
+            pause()
+            return 2, frame
+        return 3, landing
+
+    factory = context._application_factory_map['test_recovery']
+    monkeypatch.setattr(factory, 'create_world_recovery', claim)
+    monkeypatch.setattr(test_context.controller, 'screenshot', Mock(side_effect=capture))
+    handler.execute.return_value = OperationResult(True)
+    results = []
+
+    def run():
+        try:
+            results.append(group.run_app())
+        finally:
+            done.set()
+
+    worker = Thread(target=run, daemon=True)
+    worker.start()
+    try:
+        assert paused.wait(3)
+        assert not done.wait(0.1)
+        assert context.world_recovery_failure is None
+        app.execute.assert_not_called()
+    finally:
+        if phase == 'stop':
+            context.stop_running(by_user=True)
+        elif context.is_context_pause:
+            context.switch_context_pause_and_run()
+        worker.join(timeout=3)
+    assert not worker.is_alive()
+    assert handler.execute.call_count == (0 if phase == 'claim' else 1)
+    if phase == 'stop':
+        assert results[0].is_fail and '停止' in results[0].status
+        app.execute.assert_not_called()
+    else:
+        assert results[0].is_success and context.world_recovery_failure is None
+        app.execute.assert_called_once()
+
+
+def test_pause_and_resume_in_one_capture_discard_old_world(test_context, monkeypatch, recovery):
+    frame, handler = recovery
+    context = test_context.run_context
+    monkeypatch.setattr(context.event_bus, 'dispatch_event', Mock())
+    world = test_context.load_screen('大世界', '普通')
+    handler.execute.return_value = OperationResult(True)
+
+    def capture(independent):
+        if screenshot.call_count == 1:
+            context.switch_context_pause_and_run()
+            context.switch_context_pause_and_run()
+            return 2, world
+        return 3, frame
+
+    screenshot = Mock(side_effect=capture)
+    monkeypatch.setattr(test_context.controller, 'screenshot', screenshot)
+    result = context.try_recover_world(frame, 1)
+    assert not result.success and screenshot.call_count == 2
+    handler.execute.assert_called_once()
+
+
+@pytest.mark.parametrize('scene', ['world', 'game', 'unknown', 'stale'])
+def test_pause_between_screenshot_and_claim(test_context, monkeypatch, recovery, scene: str) -> None:
+    """入口截图后的暂停可能已结束，不能再让旧图决定下一次操作。"""
+    frame, old = recovery
+    context = test_context.run_context
+    group, app = _group(test_context, monkeypatch, 'other')
+    group.last_screenshot = frame
+    group.last_screenshot_time = 1
+    world = test_context.load_screen('大世界', '普通')
+    fresh = frame.copy() if scene in ('game', 'unknown') else world
+    new = Mock()
+    new.execute.return_value = OperationResult(True)
+    old.execute.return_value = OperationResult(True)
+
+    def claim(screen) -> Mock | None:
+        if screen is frame:
+            return old
+        return new if screen is fresh and scene == 'game' else None
+
+    factory = context._application_factory_map['test_recovery']
+    monkeypatch.setattr(factory, 'create_world_recovery', claim)
+    screenshot = Mock(side_effect=[(1 if scene == 'stale' else 2, fresh), (3, world)])
+    monkeypatch.setattr(test_context.controller, 'screenshot', screenshot)
+    monkeypatch.setattr(context.event_bus, 'dispatch_event', Mock())
+    context.switch_context_pause_and_run()
+    context.switch_context_pause_and_run()
+
+    result = group.run_app()
+    old.execute.assert_not_called()
+    assert new.execute.call_count == (1 if scene == 'game' else 0)
+    if scene in ('world', 'game'):
+        assert result.is_success
+        app.execute.assert_called_once()
+    else:
+        assert result.is_fail
+        app.execute.assert_not_called()
+
+
+def test_stop_wins_over_pending_resume(test_context, monkeypatch, recovery) -> None:
+    """恢复请求排队期间任务已停止，不能用先前读到的暂停状态重新启动。"""
+    context = test_context.run_context
+    monkeypatch.setattr(context.event_bus, 'dispatch_event', Mock())
+    context.switch_context_pause_and_run()
+    queued = Event()
+    worker = Thread(target=context.switch_context_pause_and_run, daemon=True)
+
+    class ResumeGate(Condition):
+        def __enter__(self) -> bool:
+            if current_thread() is worker:
+                queued.set()
+            return super().__enter__()
+
+    gate = ResumeGate()
+    monkeypatch.setattr(context, '_world_resume', gate)
+    try:
+        with gate:
+            worker.start()
+            assert queued.wait(3)
+            context.stop_running(by_user=True)
+    finally:
+        worker.join(timeout=3)
+    assert not worker.is_alive()
+    assert context.is_context_stop
+
+
+@pytest.mark.parametrize('phase', ['handler', 'landing'])
+def test_stopped_recovery_cannot_start_application(test_context, monkeypatch, recovery, phase: str) -> None:
+    frame, handler = recovery
+    context = test_context.run_context
+    group, app = _group(test_context, monkeypatch, 'other')
+    group.last_screenshot = frame
+    group.last_screenshot_time = 1
+    monkeypatch.setattr(context.event_bus, 'dispatch_event', Mock())
+    monkeypatch.setattr(test_context.controller, 'init_before_context_run', Mock(return_value=True))
+    world = test_context.load_screen('大世界', '普通')
+    monkeypatch.setattr(test_context.controller, 'screenshot', Mock(return_value=(2, world)))
+
+    def recover() -> OperationResult:
+        if phase == 'handler':
+            context.stop_running(by_user=True)
+            context.start_running()
+        return OperationResult(True)
+
+    handler.execute.side_effect = recover
+    if phase == 'landing':
+        monkeypatch.setattr(
+            test_context.screen_loader,
+            'update_current_screen_name',
+            lambda _: context.stop_running(by_user=True),
+        )
+    result = group.run_app()
+    assert result.is_fail and '停止' in result.status
+    app.execute.assert_not_called()
+    handler.execute.assert_called_once()
+    assert context.start_running() and context.world_recovery_failure is None
