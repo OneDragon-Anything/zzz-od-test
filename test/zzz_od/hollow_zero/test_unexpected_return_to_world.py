@@ -172,14 +172,18 @@ def test_app_retries_only_a_confirmed_return_once(
         # 从出战后的「自动运行」进入真实节点图。模拟重新选本、出战后再次返回大世界。
         build()
         app._current_node = app._node_map['自动运行']
-        for name in ('前往枯萎之都-入口', '选择副本类型', '选择副本', '出战'):
+        for name in ('前往枯萎之都-入口', '选择副本类型', '选择副本'):
             monkeypatch.setattr(app._node_map[name], 'op_method', lambda op: op.round_success())
         monkeypatch.setattr(app._node_map['下一步'], 'op_method', lambda op: op.round_success('出战'))
 
     app._init_network = start_in_hollow
     enter_running_state(ctx)
     try:
-        with patch.object(withered_domain_app, 'TransportByCompendium') as transport:
+        with (
+            patch.object(withered_domain_app, 'TransportByCompendium') as transport,
+            patch.object(withered_domain_app, 'Deploy') as deploy,
+        ):
+            deploy.return_value.execute.return_value = OperationResult(True)
             tp = transport.return_value.execute
             tp.return_value = OperationResult(False, '传送失败') if outcome == 'transport_failure' else OperationResult(True)
             result = Operation.execute(app)
@@ -189,13 +193,30 @@ def test_app_retries_only_a_confirmed_return_once(
                 assert result.status == ('战斗失败' if outcome == 'other_failure' else _UNEXPECTED)
             else:
                 tp.assert_called_once()
-                assert app.level == app.phase == 1
                 assert result.status == ('传送失败' if outcome == 'transport_failure' else _UNEXPECTED)
                 assert child.execute.call_count == (1 if outcome == 'transport_failure' else 2)
+            if outcome == 'repeated':
+                deploy.return_value.execute.assert_called_once()
+                assert app.level == app.phase == 1
+            else:
+                deploy.assert_not_called()
+                assert app.level == app.phase == -1
             app.run_record.add_daily_times.assert_not_called()
             ctx.controller.click.assert_not_called()
     finally:
         reset_running_state(ctx, app)
+
+
+@pytest.mark.parametrize('app_type', [WitheredDomainApp, HollowEvalSpeedApp])
+@pytest.mark.parametrize('success', [True, False])
+def test_deploy_after_resuming_a_previous_run(world, app_type, success: bool) -> None:
+    ctx, _ = world
+    app = app_type(ctx)
+    app.level = app.phase = -1
+    with patch.object(withered_domain_app, 'Deploy') as deploy:
+        deploy.return_value.execute.return_value = OperationResult(success)
+        assert app.deploy().is_success == success
+    assert app.level == app.phase == (1 if success else -1)
 
 
 @pytest.mark.parametrize('app_type', [WitheredDomainApp, HollowEvalSpeedApp])
