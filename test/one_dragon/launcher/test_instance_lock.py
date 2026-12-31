@@ -174,3 +174,51 @@ def test_restart_only_marks_child(install, monkeypatch, restart):
     assert child.get('ONE_DRAGON_RESTART') == ('1' if restart else None)
     assert child['PYINSTALLER_RESET_ENVIRONMENT'] == '1'
     assert 'ONE_DRAGON_RESTART' not in os.environ
+
+
+@pytest.mark.parametrize('source', ['setting', 'language', 'resource'])
+@pytest.mark.parametrize('action', ['restart', 'cancel', 'error'])
+def test_gui_restart_returns_to_event_loop(install, monkeypatch, source, action):
+    """Qt 槽须正常返回，让 app.exec() 后的清理停止任务并释放目录锁。"""
+    from PySide6.QtWidgets import QApplication
+
+    from one_dragon_qt.view import resource_management_interface as resources
+    from one_dragon_qt.view.setting import setting_custom_interface as settings
+    from one_dragon_qt.widgets import language_menu
+
+    page = Mock()
+    page.ctx.custom_config.ui_language = 'zh'
+    page.code_card.last_sync_status = resources.GitSyncStatus.SUCCESS
+    modules = {'setting': settings, 'language': language_menu, 'resource': resources}
+    dialog = Mock()
+    dialog.return_value.exec.return_value = action != 'cancel'
+    monkeypatch.setattr(modules[source], 'Dialog', dialog)
+    process = Mock()
+    exit_app = Mock()
+    monkeypatch.setattr(app_utils.subprocess, 'Popen', process)
+    monkeypatch.setattr(app_utils.subprocess, 'CREATE_NEW_CONSOLE', 0, raising=False)
+    monkeypatch.setattr(QApplication, 'exit', exit_app)
+
+    def invoke():
+        if source == 'setting':
+            settings.SettingCustomInterface._on_ui_language_changed(page, 0, 'zh')
+        elif source == 'language':
+            language_menu.LanguageMenu._on_language_selected(page, 'zh')
+        else:
+            resources.ResourceManagementInterface._show_dialog_after_code_updated(page, True)
+
+    if action == 'error':
+        process.side_effect = OSError('启动失败')
+        with pytest.raises(OSError, match='启动失败'):
+            invoke()
+    else:
+        invoke()
+    if action == 'cancel':
+        process.assert_not_called()
+    else:
+        process.assert_called_once()
+        assert process.call_args.kwargs['env']['ONE_DRAGON_RESTART'] == '1'
+    if action == 'restart':
+        exit_app.assert_called_once_with(0)
+    else:
+        exit_app.assert_not_called()
