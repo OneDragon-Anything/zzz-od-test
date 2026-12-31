@@ -11,6 +11,7 @@
 ## 已归档
 - `打开游戏/`:ready、loading、退出登录弹窗、账号确认、账号确认-下拉、验证码登录、扫码登录、扫码成功、账号密码登录、选区服、登录服务器中、登录成功(12)
 - `加载画面/`:港口工厂旧址(lore tip 代表帧)
+- `迷失之地-大世界/`:大壮事件-战后（[主仓 #2783](https://github.com/OneDragon-Anything/ZenlessZoneZero-OneDragon/issues/2783)，蓝色感叹号与普攻键同时可见）
 - `大世界/`:普通(`大世界-普通` 变体,OpenAndEnterGame 流程测试终态)
 - `米哈游启动页/`、`警告_游戏前详阅/`、`绝区零标题页/`:默认(游戏启动序列三页,`游戏启动.md` 相关)
 - `邮件/`:列表(无可领)、列表-有可领、确认弹窗(email app 有/无可领两场景测试 fixture)
@@ -23,7 +24,6 @@
 - `丽都城募/`:默认、成长任务(city_fund 大月卡;5 tab)
 - `报刊亭/`:默认、刮态(scratch_card;嗷呜对话/确认待补)
 - `3D地图/`:默认(传送枢纽;选传送点/前往待补)
-- `迷失之地-大世界/`:大壮事件-战后（[主仓 #2783](https://github.com/OneDragon-Anything/ZenlessZoneZero-OneDragon/issues/2783)，蓝色感叹号与普攻键同时可见）
 
 > `警告_游戏前详阅` 用下划线(screen_name `警告:游戏前详阅` 带冒号,Windows 目录名非法)。
 
