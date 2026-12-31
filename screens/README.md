@@ -15,6 +15,7 @@
 - `米哈游启动页/`、`警告_游戏前详阅/`、`绝区零标题页/`:默认(游戏启动序列三页,`游戏启动.md` 相关)
 - `邮件/`:列表(无可领)、列表-有可领、确认弹窗(email app 有/无可领两场景测试 fixture)
 - `菜单/`:菜单(邮件返回 + BackToNormalWorld fixture)
+- `零号空洞-事件/零号银行.webp` 取自主仓 [#3243](https://github.com/OneDragon-Anything/ZenlessZoneZero-OneDragon/issues/3243) 首张截图，仅保留右侧事件栏，覆盖存款置灰时的离开选项识别。
 - `菜单-更多功能/`:默认(功能入口枢纽 fixture)
 - `兑换码输入/`:默认(redemption_code 输入态)
 - `仓库-驱动仓库/`:默认(驱动盘管理,音擎 TAB-驱动盘)
