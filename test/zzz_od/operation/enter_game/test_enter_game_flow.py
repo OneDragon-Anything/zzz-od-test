@@ -19,6 +19,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 from test.conftest import TestContext
 from test.harness.fixture_controller import (
@@ -199,6 +201,42 @@ class TestEnterGameFlow:
         assert not fixture_controller.click_hit_area('打开游戏', '游戏数据更新-确定')
         if missing == '游戏数据更新-确定':
             assert not fixture_controller.recorded_clicks
+
+
+@pytest.mark.parametrize(('timeout', 'expected_wait', 'status'), [
+    (120, 20, BackToNormalWorld.STATUS_TIMEOUT),
+    (100, 0, BackToNormalWorld.STATUS_TIMEOUT),
+    (-1, EnterGame.MAX_RESOURCE_DOWNLOAD_SECONDS, '资源下载超时'),
+])
+def test_relogin_respects_remaining_timeout(
+    test_context: TestContext, fixture_controller: FixtureController, monkeypatch: pytest.MonkeyPatch,
+    timeout: int, expected_wait: float, status: str,
+) -> None:
+    """返回流程已运行 100 秒，暂停的 5 秒不占用重新登录的等待时间。"""
+    now = 205.0
+
+    def advance(seconds: float) -> None:
+        nonlocal now
+        now += seconds
+
+    clock = SimpleNamespace(time=lambda: now, sleep=advance)
+    monkeypatch.setattr('one_dragon.base.operation.operation.time', clock)
+    monkeypatch.setattr('zzz_od.operation.enter_game.enter_game.time', clock)
+    # 保留 EnterGame.execute 的超时判断，模拟每一轮都检测到资源下载中。
+    fixture_controller.set_phases([{'frame': ('打开游戏', 'ready')}])
+    monkeypatch.setattr(EnterGame, 'check_game_data_updated', lambda self, *a, **kw: self.wait_resource_download())
+    op = BackToNormalWorld(test_context, timeout_seconds=timeout)
+    op.operation_start_time = 100
+    op.pause_total_time = 5
+    enter_running_state(test_context)
+    try:
+        result = op.login_after_update()
+    finally:
+        reset_running_state(test_context, op)
+
+    assert result.is_fail and result.status == status
+    assert now - 205 == expected_wait
+    assert not fixture_controller.recorded_clicks
 
 
 def _fmt_clicks(clicks: list) -> str:
