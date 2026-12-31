@@ -11,6 +11,7 @@ from test.harness.fixture_controller import (
     reset_running_state,
 )
 
+from one_dragon.base.geometry.rectangle import Rect
 from one_dragon.base.operation.operation import Operation
 from one_dragon.base.operation.operation_base import OperationResult
 from one_dragon.base.operation.operation_round_result import OperationRoundResultEnum
@@ -21,13 +22,60 @@ from zzz_od.application.hollow_zero.withered_domain import withered_domain_app
 from zzz_od.application.hollow_zero.withered_domain.withered_domain_app import (
     WitheredDomainApp,
 )
+from zzz_od.application.hollow_zero.withered_domain.withered_domain_context import (
+    WitheredDomainContext,
+)
 from zzz_od.hollow_zero.event import hollow_event_utils
 from zzz_od.hollow_zero.game_data.hollow_zero_event import HollowZeroSpecialEvent
+from zzz_od.hollow_zero.hollow_map import hollow_map_utils, hollow_pathfinding
+from zzz_od.hollow_zero.hollow_map.hollow_zero_map import HollowZeroMapNode
 from zzz_od.hollow_zero.hollow_quick_runner import HollowQuickRunner
 from zzz_od.hollow_zero.hollow_runner import HollowRunner
 from zzz_od.hollow_zero.hollow_zero_data_service import HallowZeroDataService
 
 _UNEXPECTED = '空洞运行中意外返回大世界'
+
+
+@pytest.mark.parametrize('resume', [False, True])
+def test_new_run_does_not_inherit_the_previous_map(test_context: TestContext, resume: bool) -> None:
+    domain = WitheredDomainContext(test_context)
+    domain.data_service.reload()
+    entries = domain.data_service.name_2_entry
+
+    def bank_map():
+        nodes = [
+            HollowZeroMapNode(Rect(600, 500, 720, 620), entries['当前']),
+            HollowZeroMapNode(Rect(720, 500, 840, 620), entries['零号银行']),
+        ]
+        layout = hollow_map_utils.construct_map_from_nodes(test_context, nodes, 10.0)
+        hollow_pathfinding.search_map(layout, set(), [])
+        return layout
+
+    old, new = bank_map(), bank_map()
+    bank = old.nodes[1]
+    domain.map_service.map_list.append(old)
+    for _ in range(bank.entry.can_visited_times):
+        domain.update_context_after_move(old, bank, update_current=False)
+    domain.last_target_node = bank
+    domain._last_current_node = old.nodes[0]
+    domain.invalid_map_times = 4
+    assert hollow_pathfinding.get_route_by_entry(new, '零号银行', domain._visited_nodes) is None
+
+    with patch.object(domain.map_service, 'init_event_yolo'):
+        start = -1 if resume else 1
+        domain.init_before_hollow_start('旧都列车', '旧都列车-内部', start, start)
+
+    if resume:
+        assert domain.last_target_node is bank
+        assert domain.map_service.map_list == [old]
+        assert hollow_pathfinding.had_been_visited(new.nodes[1], domain._visited_nodes)
+    else:
+        assert hollow_pathfinding.get_route_by_entry(new, '零号银行', domain._visited_nodes) is new.nodes[1]
+        assert hollow_pathfinding.get_route_in_1_step(new, domain._visited_nodes, ['零号银行']) is new.nodes[1]
+        assert not domain.map_service.map_list
+        assert not domain._visited_nodes
+        assert domain.last_target_node is domain._last_current_node is None
+        assert domain.invalid_map_times == 0
 
 
 @pytest.fixture
