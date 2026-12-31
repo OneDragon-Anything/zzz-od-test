@@ -112,6 +112,33 @@ def test_two_world_frames_stop_without_input_or_credit(world, runner_type) -> No
     assert runner.check_screen().result == OperationRoundResultEnum.RETRY
 
 
+@pytest.mark.parametrize('runner_type', [HollowRunner, HollowQuickRunner])
+@pytest.mark.parametrize(('last_frames', 'expected'), [
+    ([True, True], _UNEXPECTED),
+    ([True, False], '未能识别当前画面'),
+    ([False], '未能识别当前画面'),
+], ids=['confirmed', 'flash', 'unrecognized'])
+def test_world_confirmation_at_retry_limit(world, runner_type, last_frames: list[bool], expected: str) -> None:
+    """连续 60 次未知后允许复核一次，不给闪过的大世界重置整轮重试次数。"""
+    ctx, _ = world
+    runner = runner_type(ctx)
+    runner.need_check_game_win = False
+    frames = [False] * 60 + last_frames
+    sequence = iter(frames)
+    enter_running_state(ctx)
+    try:
+        with (
+            patch.object(hollow_event_utils, 'check_screen', return_value=None),
+            patch.object(hollow_event_utils, 'is_normal_world', side_effect=lambda *_: next(sequence, False)) as detect,
+        ):
+            result = runner.execute()
+        assert not result.success and result.status == expected
+        assert detect.call_count == len(frames)
+        assert ctx.controller.click.call_count == frames.count(False)
+    finally:
+        reset_running_state(ctx, runner)
+
+
 def test_unknown_frame_still_uses_normal_fallback_and_breaks_streak(world) -> None:
     ctx, image = world
     runner = HollowRunner(ctx)
