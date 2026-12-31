@@ -1,15 +1,21 @@
-"""LostVoidChooseCommon 纯逻辑方法测试(sort_candidates / has_priority_rule)。
+"""LostVoidChooseCommon 候选排序、优先级来源与单选决策测试。
 
 这两个方法不依赖画面/YOLO,只需 op 实例 + ctx.lost_void 配置。
 - sort_candidates:排序 key = (is_primary_name, level_rank, center.x, center.y)。
-- has_priority_rule:检查 dynamic_priority_list / artifact_priority / artifact_priority_2 非空。
+- has_priority_rule:动态、配置一、配置二和战斗组均可独立生效。
 """
 
+from unittest.mock import Mock
+
+import pytest
 from test.conftest import TestContext
 
 from one_dragon.base.geometry.rectangle import Rect
 from zzz_od.application.hollow_zero.lost_void.context.lost_void_artifact import (
     LostVoidArtifact,
+)
+from zzz_od.application.hollow_zero.lost_void.lost_void_challenge_config import (
+    LostVoidChallengeConfig,
 )
 from zzz_od.application.hollow_zero.lost_void.operation.interact.lost_void_artifact_pos import (
     LostVoidArtifactPos,
@@ -90,39 +96,70 @@ def test_sort_candidates_unknown_level_ranked_last(test_context: TestContext) ->
 
 # ---------------- has_priority_rule ----------------
 
-def _reset_priorities(test_context: TestContext) -> None:
-    """把三处优先级来源全部清空,回到「无规则」基线。"""
-    test_context.lost_void.dynamic_priority_list = []
-    test_context.lost_void.challenge_config.artifact_priority = []
-    test_context.lost_void.challenge_config.artifact_priority_2 = []
+@pytest.fixture
+def priority_op(test_context: TestContext, monkeypatch: pytest.MonkeyPatch) -> LostVoidChooseCommon:
+    """每个用例从空规则开始，避免修改会话中的配置和磁盘上的预设。"""
+    cfg = LostVoidChallengeConfig('test', is_mock=True)
+    monkeypatch.setattr(test_context.lost_void, 'challenge_config', cfg)
+    monkeypatch.setattr(test_context.lost_void, 'dynamic_priority_list', [])
+    return LostVoidChooseCommon(test_context)
 
 
-def test_has_priority_rule_all_empty(test_context: TestContext) -> None:
-    """三处优先级来源均空 -> False。"""
-    op = _setup_op(test_context)
-    _reset_priorities(test_context)
-    assert op.has_priority_rule() is False
+def test_has_priority_rule_all_empty(priority_op: LostVoidChooseCommon) -> None:
+    """四处优先级来源均空 -> False。"""
+    assert priority_op.has_priority_rule() is False
 
 
-def test_has_priority_rule_dynamic(test_context: TestContext) -> None:
+def test_has_priority_rule_dynamic(priority_op: LostVoidChooseCommon) -> None:
     """dynamic_priority_list 非空 -> True。"""
-    op = _setup_op(test_context)
-    _reset_priorities(test_context)
-    test_context.lost_void.dynamic_priority_list = ['异常']
-    assert op.has_priority_rule() is True
+    priority_op.ctx.lost_void.dynamic_priority_list.append('异常')
+    assert priority_op.has_priority_rule() is True
 
 
-def test_has_priority_rule_priority_1(test_context: TestContext) -> None:
+def test_has_priority_rule_priority_1(priority_op: LostVoidChooseCommon) -> None:
     """artifact_priority 非空 -> True。"""
-    op = _setup_op(test_context)
-    _reset_priorities(test_context)
-    test_context.lost_void.challenge_config.artifact_priority = ['异常']
-    assert op.has_priority_rule() is True
+    priority_op.ctx.lost_void.challenge_config.artifact_priority = ['异常']
+    assert priority_op.has_priority_rule() is True
 
 
-def test_has_priority_rule_priority_2(test_context: TestContext) -> None:
+def test_has_priority_rule_priority_2(priority_op: LostVoidChooseCommon) -> None:
     """artifact_priority_2 非空 -> True。"""
-    op = _setup_op(test_context)
-    _reset_priorities(test_context)
-    test_context.lost_void.challenge_config.artifact_priority_2 = ['异常']
-    assert op.has_priority_rule() is True
+    priority_op.ctx.lost_void.challenge_config.artifact_priority_2 = ['异常']
+    assert priority_op.has_priority_rule() is True
+
+
+def test_battle_priority_cleared_between_runs(priority_op: LostVoidChooseCommon) -> None:
+    cfg = priority_op.ctx.lost_void.challenge_config
+    cfg.artifact_priority_in_battle.append('击破')
+    assert priority_op.has_priority_rule()
+    cfg.clear_artifact_priority_in_battle()
+    assert not priority_op.has_priority_rule()
+
+
+@pytest.mark.parametrize(('other_new', 'configured', 'expected_x'), [
+    (False, False, 305),  # 仅战斗组生效，匹配右侧的「异常·击破」。
+    (True, False, 105),   # NEW 仍优先。
+    (False, True, 105),   # 配置中的类别仍排在战斗组之前。
+])
+def test_select_with_battle_priority(
+    priority_op: LostVoidChooseCommon, monkeypatch: pytest.MonkeyPatch,
+    other_new: bool, configured: bool, expected_x: int,
+) -> None:
+    op = priority_op
+    cfg = op.ctx.lost_void.challenge_config
+    cfg.artifact_priority_in_battle.append('击破')
+    cfg.artifact_priority_new = True
+    if configured:
+        cfg.artifact_priority = ['通用']
+    left = _make_pos('能量恢复器Ⅱ型', 'A', 100, category='通用')
+    left.is_new = other_new
+    right = _make_pos('爆裂试管', 'A', 300, category='异常·击破')
+    click = Mock(return_value=True)
+    monkeypatch.setattr(op.ctx.controller, 'click', click)
+    monkeypatch.setattr(op.ctx.controller, 'screenshot', Mock(return_value=(0, None)))
+    monkeypatch.setattr(op, 'get_artifact_pos', Mock(return_value=([left, right], [])))
+    monkeypatch.setattr(op, '_get_chosen_count_from_confirm_button', Mock(side_effect=[0, 1]))
+
+    assert op.select_by_layers(1)
+    click.assert_called_once()
+    assert click.call_args.args[0].x == expected_x
