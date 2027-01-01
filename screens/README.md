@@ -17,6 +17,7 @@
 - `菜单/`:菜单(邮件返回 + BackToNormalWorld fixture)
 - `菜单-更多功能/`:默认(功能入口枢纽 fixture)
 - `兑换码输入/`:默认(redemption_code 输入态)
+- `迷失之地-大世界/`:黄金邦布-入口误检、黄金邦布-无导航目标（[主仓 #1230](https://github.com/OneDragon-Anything/ZenlessZoneZero-OneDragon/issues/1230) 两张原图，已遮挡 UID，验证硬币层进入战斗）
 - `仓库-驱动仓库/`:默认(驱动盘管理,音擎 TAB-驱动盘)
 - `仓库-驱动仓库-驱动盘拆解/`:默认、快速选择(drive_disc_dismantle;拆解确认待补)
 - `快捷手册-日常/`:默认(engagement_reward 今日活跃度;领取弹窗待补)
